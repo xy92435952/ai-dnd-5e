@@ -21,6 +21,7 @@ from services.combat_feather_fall_service import (
     finish_combat_feather_fall, prepare_combat_feather_fall, require_combat_feather_fall_payment,
 )
 from services.combat_move_continuation_service import public_move_state
+from services.combat_pipeline import feather_fall_counter_base as _fall_counter
 from services.combat_reaction_command_service import reaction_command_payload
 from services.combat_reaction_spell_timing_service import record_reaction_spell, require_reaction_spell_timing
 from services.combat_temporary_hp_service import build_character_target_state
@@ -43,18 +44,13 @@ def _parent(combat, window):
 
     pending, cast = window.pending_snapshot, window.cast_state
     origin = cast.get('origin') or {}
-    root = window.stack[0]
-    if (combat is None or window.engine != 'defense' or cast.get('parent_kind') != KIND
-            or window.combat_id != str(combat.id) or window.turn_token != turn_token(combat)
+    if (not _fall_counter.party_feather_fall_header_matches(combat, window, parent_kind=KIND,
+            check_turn_token=True, turn_token_fn=turn_token)
             or pending.get('reactor_character_id') != window.caster_id
-            or origin.get('receipt_key') != f"reaction:{pending.get('pending_reaction_id')}"
-            or root.caster_id != window.caster_id or root.side != 'party' or root.spell_name != '羽落术'
-            or root.spell_level != (cast.get('payment') or {}).get('slot_level_number')):
+            or origin.get('receipt_key') != f"reaction:{pending.get('pending_reaction_id')}"):
         return None
     try:
         req = ReactionRequest(**origin['payload'])
-        if req.character_id != window.caster_id or req.reaction_type != 'feather_fall':
-            return None
         fall, event = validate_return_fall(combat, req, pending, wait_id=window.pending_spell_id)
     except (HTTPException, ValueError, KeyError):
         return None
@@ -90,13 +86,9 @@ def require_origin_receipt(session, window, *, combat):
         frame = validate_return_command(combat, after)
         require_waiting_receipt(session, window, frame['key'], frame['actor_id'],
             frame['payload'], waiting='pending_counterspell')
-    try:
-        payment = require_combat_feather_fall_payment(session, combat, fall['id'], window.caster_id,
-            cast['fall_snapshot'], [fall['target_id']], cast['payment'])
-    except FeatherFallError as exc:
-        raise HTTPException(409, str(exc)) from exc
-    if payment.get('outcome') is not None:
-        raise HTTPException(409, '原返场羽落术费用已经结算，请刷新。')
+    _fall_counter.require_feather_fall_payment(session, combat, window.caster_id, cast['fall_snapshot'],
+        fall['id'], [fall['target_id']], cast['payment'],
+        settled_detail='原返场羽落术费用已经结算，请刷新。')
 
 
 async def _reply(db, session, combat, caster, req, event, *, result=None, prompt=None, narration='', effect=None):
@@ -242,8 +234,7 @@ async def continue_cast(db, session, combat, window):
             wait_id=window.pending_spell_id)
         row = combat_receipt(session, origin['receipt_key'])
         response = {**deepcopy(row.response if row and row.response else {}),
-            'reaction_prompt': None, 'pending_counterspell': False, 'pending_defense': False,
-            'pending_damage': False, 'cancelled': True,
+            **_fall_counter.cancelled_feather_fall_flags(include_movement=False, include_save=False, include_concentration=False),
             'narration': '原返场羽落术已失效，保留已支付的法术位和反应。'}
     elif window.reactor_id:
         refresh_waiting_receipts(session, window, await counter_prompt(db, session, combat, window))

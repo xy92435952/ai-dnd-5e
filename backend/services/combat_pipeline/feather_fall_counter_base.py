@@ -7,7 +7,12 @@ modules.
 from __future__ import annotations
 
 from copy import deepcopy
-from typing import Any, Awaitable, Callable
+from typing import TYPE_CHECKING, Any, Awaitable, Callable
+
+from fastapi import HTTPException as _HTTPException
+
+if TYPE_CHECKING:
+    from models import CombatState, Session
 
 
 def party_feather_fall_header_matches(
@@ -39,6 +44,30 @@ def party_feather_fall_header_matches(
         and root_spell.spell_name == "羽落术"
         and root_spell.spell_level == payment.get("slot_level_number")
     )
+
+
+def require_feather_fall_payment(
+    session: Session,
+    combat: CombatState,
+    caster_id: str,
+    snapshot: dict[str, Any],
+    cast_id: str,
+    selected_ids: list[str],
+    payment: dict[str, Any],
+    *,
+    settled_detail: str | None = None,
+) -> dict[str, Any]:
+    """Validate the original payment and optionally require it to still be pending."""
+    from services.combat_feather_fall_service import require_combat_feather_fall_payment
+    from services.feather_fall_service import FeatherFallError
+
+    try:
+        saved = require_combat_feather_fall_payment(session, combat, cast_id, caster_id, snapshot, selected_ids, payment)
+    except FeatherFallError as exc:
+        raise _HTTPException(409, str(exc)) from exc
+    if settled_detail is not None and saved.get("outcome") is not None:
+        raise _HTTPException(409, settled_detail)
+    return saved
 
 
 def cancelled_feather_fall_flags(

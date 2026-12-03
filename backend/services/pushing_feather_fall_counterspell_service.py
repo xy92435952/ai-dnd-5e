@@ -1,11 +1,13 @@
 """Resume the saved weapon push after a paid Feather Fall counterspell chain."""
 from copy import deepcopy
+from functools import partial as _partial
 
 from fastapi import HTTPException
 
 from models import Character
 from schemas.ws_events import CombatUpdate
 from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
+from services.combat_pipeline import feather_fall_counter_base as _fall_counter
 from services.enemy_feather_fall_counterspell_service import (
     begin_enemy_fall_window, enemy_fall_caster, enemy_fall_window_matches, finish_enemy_fall_spell,
     open_enemy_fall_counter, require_enemy_fall_payment,
@@ -52,20 +54,20 @@ async def stage_enemy_pushing_fall(db, session, combat, pending, progress, targe
         pending['_ai_pushing_fall'] = True
     else:
         require_paid_pushing_maneuver(session, pending, str(combat.id), owner, attack_id, target_id)
-    previous_effect = None
-    while True:
-        window = await begin_enemy_fall_window(db, session, combat, target, event,
+
+    async def begin_window(countered_casters):
+        return await begin_enemy_fall_window(db, session, combat, target, event,
             pending={'active_aftermath_owner_id': owner, 'pending_attack_id': attack_id,
                 'target_id': target_id, 'pending_pushing': True},
             parent={**parent, 'countered_casters': list(countered_casters)},
             allow_ally=True, declined=countered_casters)
-        if window is None:
-            return previous_effect, None
-        effect, prompt = await open_enemy_fall_counter(db, session, combat, target, window)
-        if prompt or not effect.get('counterspelled'):
-            return effect, prompt
-        previous_effect = effect
-        countered_casters = (*countered_casters, window.caster_id)
+
+    return await _fall_counter.stage_enemy_fall_with_backup_casters(
+        begin_window=begin_window,
+        open_counter=_partial(open_enemy_fall_counter, db, session, combat, target),
+        is_countered=lambda effect: bool(effect.get('counterspelled')),
+        countered_casters=countered_casters,
+    )
 
 
 def _enemy_parent(combat, window):
@@ -100,14 +102,9 @@ def _parent(combat, window):
     cast = window.cast_state
     pending = window.pending_snapshot
     payload = (cast.get('origin') or {}).get('payload') or {}
-    stack = window.stack[0]
-    if (not combat or window.engine != 'defense' or cast.get('parent_kind') != KIND
-            or window.combat_id != str(combat.id) or payload.get('reaction_type') != 'feather_fall'
-            or payload.get('character_id') != window.caster_id
+    if (not _fall_counter.party_feather_fall_header_matches(combat, window, parent_kind=KIND)
             or pending.get('active_aftermath_owner_id') != cast.get('owner_id')
-            or pending.get('pending_attack_id') != cast.get('attack_id')
-            or stack.caster_id != window.caster_id or stack.side != 'party' or stack.spell_name != '羽落术'
-            or stack.spell_level != (cast.get('payment') or {}).get('slot_level_number')):
+            or pending.get('pending_attack_id') != cast.get('attack_id')):
         return None
     try:
         event, frame = require_pushing_fall(combat, window.caster_id, ReactionRequest(**payload), pending,
@@ -183,9 +180,6 @@ def bind_enemy_pushing_fall_damage(session, combat, prompt):
 
 
 def require_origin_receipt(session, window, *, combat):
-    from services.combat_feather_fall_service import require_combat_feather_fall_payment
-    from services.feather_fall_service import FeatherFallError
-
     if window.cast_state.get('automatic_enemy'):
         parent = _enemy_parent(combat, window)
         if not parent or parent[1] is None:
@@ -212,11 +206,8 @@ def require_origin_receipt(session, window, *, combat):
         {'pending_attack_id': attack_id}, waiting='pending_pushing')
     require_waiting_receipt(session, window, origin['receipt_key'], window.caster_id, origin['payload'],
         waiting='pending_pushing')
-    try:
-        payment = require_combat_feather_fall_payment(session, combat, event['id'], window.caster_id,
-            cast['fall_snapshot'], [event['target_id']], cast['payment'])
-    except FeatherFallError as exc:
-        raise HTTPException(409, str(exc)) from exc
+    payment = _fall_counter.require_feather_fall_payment(session, combat, window.caster_id, cast['fall_snapshot'],
+        event['id'], [event['target_id']], cast['payment'])
     if payment['outcome'] is not None:
         raise HTTPException(409, '原羽落术费用已经结算，请刷新。')
 
@@ -246,9 +237,8 @@ def _cancel(db, session, combat, window):
         if (state.get('pending_attack') or {}).get('pending_attack_id') == attack_id:
             state.pop('pending_attack')
         save_turn_state(combat, owner, state)
-    closed = {'reaction_prompt': None, 'pending_counterspell': False, 'pending_pushing': False,
-              'pending_movement': False, 'pending_defense': False, 'pending_damage': False,
-              'pending_save': False, 'combat': None, 'cancelled': True}
+    closed = {**_fall_counter.cancelled_feather_fall_flags(include_concentration=False),
+        'pending_pushing': False, 'combat': None}
     if cast.get('automatic_enemy'):
         closed.update(reaction_effect=effect, combat_over=bool(cast.get('closing_combat')))
     damage_key = f'damage:{attack_id}'

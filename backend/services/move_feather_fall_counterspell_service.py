@@ -11,6 +11,7 @@ from schemas.ws_events import CombatUpdate
 from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
 from services.combat_death_save_service import turn_token
 from services.combat_movement_frame_service import save_movement_frame, take_movement_frame, movement_frame
+from services.combat_pipeline import feather_fall_counter_base as _fall_counter
 from services.combat_reaction_command_service import reaction_command_payload
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.instant_counterspell_service import advance, matches, project, prompt, record_resolution, save, windows
@@ -30,9 +31,6 @@ def nested_feather_payment_identity(snapshot, payment):
 
 
 def begin_paid_window(session, combat, caster, req, pending, payment, snapshot, *, parent):
-    from services.combat_feather_fall_service import require_combat_feather_fall_payment
-    from services.feather_fall_service import FeatherFallError
-
     caster_id = str(caster.id)
     state = get_turn_state(combat, caster_id)
     if (pending.get('reactor_character_id') != caster_id or req.character_id != caster_id
@@ -43,11 +41,8 @@ def begin_paid_window(session, combat, caster, req, pending, payment, snapshot, 
     if payment.get('feather_fall_source') != getattr(req, 'feather_fall_source', None):
         raise HTTPException(409, '原羽落术付款的施法来源已改变，请刷新。')
     cast_id, selected = nested_feather_payment_identity(snapshot, payment)
-    try:
-        require_combat_feather_fall_payment(session, combat, cast_id, caster_id, snapshot,
-            selected, payment)
-    except FeatherFallError as exc:
-        raise HTTPException(409, str(exc)) from exc
+    _fall_counter.require_feather_fall_payment(session, combat, caster_id, snapshot,
+        cast_id, selected, payment)
     identity = str(uuid4())
     window = InstantCounterWindow(engine='defense', combat_id=str(combat.id), turn_token=turn_token(combat),
         caster_id=caster_id, pending_spell_id=identity, pending_snapshot=deepcopy(pending),
@@ -89,13 +84,10 @@ def _parent(combat, window):
     pending = window.pending_snapshot
     payload = (cast.get('origin') or {}).get('payload') or {}
     owner = cast.get('movement_owner_id')
-    root_spell = window.stack[0]
-    if (combat is None or window.engine != 'defense' or cast.get('parent_kind') != KIND
-            or owner != pending.get('movement_owner_id') or pending.get('reactor_character_id') != window.caster_id
-            or payload.get('character_id') != window.caster_id or payload.get('reaction_type') != 'feather_fall'
-            or window.combat_id != str(combat.id) or window.turn_token != turn_token(combat)
-            or root_spell.caster_id != window.caster_id or root_spell.side != 'party' or root_spell.spell_name != '羽落术'
-            or root_spell.spell_level != (cast.get('payment') or {}).get('slot_level_number')):
+    if (not _fall_counter.party_feather_fall_header_matches(combat, window, parent_kind=KIND,
+            check_turn_token=True, turn_token_fn=turn_token)
+            or owner != pending.get('movement_owner_id')
+            or pending.get('reactor_character_id') != window.caster_id):
         return None
     snapshot = cast.get('fall_snapshot') or {}
     try:
@@ -149,8 +141,6 @@ def require_origin_receipt(session, window, *, combat):
     from api.combat.schemas import MoveRequest
     from services.combat_ai_move_continuation_service import require_ai_move_fall_parent
     from services.combat_evasive_service import move_command_payload
-    from services.combat_feather_fall_service import require_combat_feather_fall_payment
-    from services.feather_fall_service import FeatherFallError
 
     parent = _parent(combat, window)
     if parent is None:
@@ -166,15 +156,11 @@ def require_origin_receipt(session, window, *, combat):
     if request.request_id:
         require_waiting_receipt(session, window, f'move:{request.request_id}', owner, move_command_payload(request))
     require_ai_move_fall_parent(session, combat, owner, frame)
-    try:
-        snapshot, payment = cast['fall_snapshot'], cast['payment']
-        cast_id, selected = nested_feather_payment_identity(snapshot, payment)
-        slip = require_combat_feather_fall_payment(session, combat, cast_id, window.caster_id,
-            snapshot, selected, payment)
-    except FeatherFallError as exc:
-        raise HTTPException(409, str(exc)) from exc
-    if slip.get('outcome') is not None:
-        raise HTTPException(409, '原羽落术已经结算，请刷新。')
+    snapshot, payment = cast['fall_snapshot'], cast['payment']
+    cast_id, selected = nested_feather_payment_identity(snapshot, payment)
+    _fall_counter.require_feather_fall_payment(session, combat, window.caster_id, snapshot,
+        cast_id, selected, payment,
+        settled_detail='原羽落术已经结算，请刷新。')
     return paid
 
 
@@ -246,11 +232,10 @@ async def _cancel(db, session, combat, window):
                     record_ai_move_result(combat, owner, request, moved)
                 await remember_ai_move_fall_progress(db, session, combat, owner, request, moved)
     response = {'action': 'reaction', 'reaction_type': 'feather_fall', 'reaction_resolved': True,
+        **_fall_counter.cancelled_feather_fall_flags(include_save=False, include_concentration=False),
         'pending_reaction_id': window.pending_snapshot.get('pending_reaction_id'), 'actor_id': window.caster_id,
         'target_id': snapshot['event']['target_id'],
-        'reaction_prompt': None, 'pending_counterspell': False, 'pending_movement': False,
-        'pending_damage': False, 'pending_defense': False,
-        'cancelled': True, 'narration': '原羽落术已失效，保留已支付的法术位和反应。'}
+        'narration': '原羽落术已失效，保留已支付的法术位和反应。'}
     if snapshot['version'] == 2 or ai_parent or cast.get('drag_origin'):
         fields = ('target_ids', 'target_names') if snapshot['version'] == 2 else ()
         response['reaction_effect'] = {**feather_fall_payment_summary(payment, *fields),

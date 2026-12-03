@@ -1,6 +1,7 @@
 """Unit tests and architectural regression guards for backend/services/combat_pipeline."""
 from __future__ import annotations
 
+import ast
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -167,3 +168,38 @@ def test_reactions_router_uses_declarative_registries():
     # Ensure old 6-layer closure onion is gone
     assert "resolve_with_riposte" not in src
     assert "resolve_with_protection" not in src
+
+
+@pytest.mark.parametrize("module_name", (
+    "move_feather_fall_counterspell_service",
+    "pushing_feather_fall_counterspell_service",
+    "shove_feather_fall_counterspell_service",
+    "arcane_charge_feather_fall_counterspell_service",
+    "linked_pushing_feather_fall_counterspell_service",
+    "area_push_feather_fall_counterspell_service",
+    "reaction_move_feather_fall_counterspell_service",
+    "combat_boss_feather_fall_counterspell_service",
+    "combat_recharge_feather_fall_counterspell_service",
+    "combat_banishment_return_fall_reaction_service",
+))
+def test_feather_fall_adapter_delegates_to_shared_base(module_name):
+    service = Path(__file__).resolve().parents[2] / "services" / f"{module_name}.py"
+    tree = ast.parse(service.read_text(encoding="utf-8"))
+    base_names = {
+        imported.asname or imported.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module == "services.combat_pipeline"
+        for imported in node.names
+        if imported.name == "feather_fall_counter_base"
+    }
+    shared_calls = {
+        node.func.attr
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Name) and node.func.value.id in base_names
+    }
+    assert shared_calls >= {
+        "party_feather_fall_header_matches",
+        "cancelled_feather_fall_flags",
+        "require_feather_fall_payment",
+    }

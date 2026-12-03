@@ -8,6 +8,7 @@ from models import Character
 from schemas.ws_events import CombatUpdate
 from services.combat_command_service import combat_command_fingerprint, combat_receipt, remember_combat_response
 from services.combat_movement_frame_service import save_movement_frame
+from services.combat_pipeline import feather_fall_counter_base as _fall_counter
 from services.feather_fall_service import FeatherFallError
 from services.instant_counterspell_service import advance, matches, windows
 from services.move_feather_fall_counterspell_service import (
@@ -49,14 +50,10 @@ def _parent(combat, window):
 
     cast, pending = window.cast_state, window.pending_snapshot
     payload = (cast.get('origin') or {}).get('payload') or {}
-    spell = window.stack[0]
-    if (combat is None or window.engine != 'defense' or cast.get('parent_kind') != KIND
-            or window.combat_id != str(combat.id) or pending.get('movement_owner_id') != cast.get('movement_owner_id')
+    if (not _fall_counter.party_feather_fall_header_matches(combat, window, parent_kind=KIND)
+            or pending.get('movement_owner_id') != cast.get('movement_owner_id')
             or pending.get('reactor_character_id') != window.caster_id
-            or payload.get('reaction_type') != 'feather_fall' or payload.get('character_id') != window.caster_id
-            or payload.get('pending_reaction_id') != pending.get('pending_reaction_id')
-            or spell.caster_id != window.caster_id or spell.side != 'party' or spell.spell_name != '羽落术'
-            or spell.spell_level != (cast.get('payment') or {}).get('slot_level_number')):
+            or payload.get('pending_reaction_id') != pending.get('pending_reaction_id')):
         return None
     try:
         event, frame = require_reaction_move_fall(combat, pending, wait_id=window.pending_spell_id)
@@ -129,7 +126,6 @@ async def require_origin_receipt(db, session, window, *, combat):
         return await require_enemy_origin(db, session, combat, window)
     from api.combat.schemas import MoveRequest, ReactionRequest
     from services.combat_evasive_service import move_command_payload
-    from services.combat_feather_fall_service import require_combat_feather_fall_payment
     from services.combat_reaction_command_service import reaction_command_payload
     from services.combat_ready_move_continuation_service import parent_frames
 
@@ -184,15 +180,11 @@ async def require_origin_receipt(db, session, window, *, combat):
         request = MoveRequest(**root['request'])
         if request.request_id:
             require_waiting_receipt(session, window, f'move:{request.request_id}', root_owner, move_command_payload(request))
-    try:
-        snapshot, saved = cast['fall_snapshot'], cast['payment']
-        cast_id, selected = nested_feather_payment_identity(snapshot, saved)
-        payment = require_combat_feather_fall_payment(session, combat, cast_id, window.caster_id,
-            snapshot, selected, saved)
-    except FeatherFallError as exc:
-        raise HTTPException(409, str(exc)) from exc
-    if payment.get('outcome') is not None:
-        raise HTTPException(409, '原羽落术费用已结算，请刷新。')
+    snapshot, saved = cast['fall_snapshot'], cast['payment']
+    cast_id, selected = nested_feather_payment_identity(snapshot, saved)
+    _fall_counter.require_feather_fall_payment(session, combat, window.caster_id, snapshot,
+        cast_id, selected, saved,
+        settled_detail='原羽落术费用已结算，请刷新。')
 
 
 async def _close_parent_movement(db, session, combat, window, response):
@@ -317,10 +309,9 @@ async def continue_cast(db, session, combat, window):
         finish_window(db, session, combat, window)
         row = combat_receipt(session, origin['receipt_key'])
         response = {**deepcopy(row.response if row and row.response else {}),
+            **_fall_counter.cancelled_feather_fall_flags(include_save=False, include_concentration=False),
             'action': 'reaction', 'reaction_type': 'feather_fall', 'reaction_resolved': True,
             'pending_reaction_id': window.pending_snapshot['pending_reaction_id'], 'actor_id': window.caster_id,
-            'reaction_prompt': None, 'pending_counterspell': False, 'pending_defense': False,
-            'pending_damage': False, 'pending_movement': False, 'cancelled': True,
             'narration': '原反应移动的羽落术已失效，保留已支付的法术位和反应。'}
         if closing or snapshot['version'] == 2:
             fields = ('target_ids', 'target_names') if snapshot['version'] == 2 else ()

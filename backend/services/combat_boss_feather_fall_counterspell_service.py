@@ -12,6 +12,7 @@ from services.combat_feather_fall_service import (
     cancel_combat_feather_fall_payment, require_combat_feather_fall_payment,
 )
 from services.combat_movement_actor_service import load_movement_actor
+from services.combat_pipeline import feather_fall_counter_base as _fall_counter
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.feather_fall_service import FeatherFallError
 from services.instant_counterspell_service import advance
@@ -35,18 +36,13 @@ def _parent(combat, window):
 
     cast, pending = window.cast_state, window.pending_snapshot
     origin = cast.get('origin') or {}
-    spell = window.stack[0]
-    if (combat is None or window.engine != 'defense' or cast.get('parent_kind') != KIND
-            or window.combat_id != str(combat.id) or window.turn_token != turn_token(combat)
+    if (not _fall_counter.party_feather_fall_header_matches(combat, window, parent_kind=KIND,
+            check_turn_token=True, turn_token_fn=turn_token)
             or pending.get('reactor_character_id') != window.caster_id
-            or origin.get('receipt_key') != f"reaction:{pending.get('pending_reaction_id')}"
-            or spell.caster_id != window.caster_id or spell.side != 'party' or spell.spell_name != '羽落术'
-            or spell.spell_level != (cast.get('payment') or {}).get('slot_level_number')):
+            or origin.get('receipt_key') != f"reaction:{pending.get('pending_reaction_id')}"):
         return None
     try:
         req = ReactionRequest(**origin['payload'])
-        if req.character_id != window.caster_id or req.reaction_type != 'feather_fall':
-            return None
         fall, frame, event = validate_boss_fall(combat, req, pending, wait_id=window.pending_spell_id)
     except (HTTPException, KeyError, ValueError):
         return None
@@ -135,14 +131,10 @@ def require_origin_receipt(session, window, *, combat):
     root = require_boss_receipt(session, frame, window.reaction_id)
     if (root.response.get('reaction_prompt') or {}).get('instant_spell_id') != window.pending_spell_id:
         raise HTTPException(409, '原传奇或巢穴动作的反制等待已改变，请刷新。')
-    try:
-        cast_id, selected = nested_feather_payment_identity(cast['fall_snapshot'], cast['payment'])
-        payment = require_combat_feather_fall_payment(session, combat, cast_id, window.caster_id,
-            cast['fall_snapshot'], selected, cast['payment'])
-    except FeatherFallError as exc:
-        raise HTTPException(409, str(exc)) from exc
-    if payment.get('outcome') is not None:
-        raise HTTPException(409, '原羽落术费用已经结算，请刷新。')
+    cast_id, selected = nested_feather_payment_identity(cast['fall_snapshot'], cast['payment'])
+    _fall_counter.require_feather_fall_payment(session, combat, window.caster_id, cast['fall_snapshot'],
+        cast_id, selected, cast['payment'],
+        settled_detail='原羽落术费用已经结算，请刷新。')
 
 
 async def require_waiting_enemy_replay(db, session, combat_id, key, response):
@@ -217,10 +209,9 @@ async def resolve_boss_fall(db, session, combat, caster, req, pending):
 
 
 def _closed_boss_response(combat, response, effect, narration):
-    closed = {**deepcopy(response or {}), 'combat': None, 'combat_over': True,
-        'cancelled': True, 'reaction_prompt': None, 'pending_counterspell': False,
-        'pending_save': False, 'pending_concentration': False, 'pending_defense': False,
-        'pending_damage': False, 'awaiting_reaction': False, 'player_can_react': False,
+    closed = {**deepcopy(response or {}), 'combat': None,
+        **_fall_counter.cancelled_feather_fall_flags(include_movement=False, closing_combat=True),
+        'awaiting_reaction': False, 'player_can_react': False,
         'entity_positions': deepcopy(combat.entity_positions or {}),
         'reaction_effect': {**effect, 'feather_fall_descents': []}, 'narration': narration}
     for key in ('dice_result', 'special_action', 'legendary_action', 'lair_action'):
@@ -278,10 +269,10 @@ async def continue_cast(db, session, combat, window):
         row = combat_receipt(session, origin['receipt_key'])
         narration = '原传奇或巢穴坠落的羽落术已失效，保留已支付的法术位和反应。'
         response = {**deepcopy(row.response if row and row.response else {}),
+            **_fall_counter.cancelled_feather_fall_flags(include_movement=False, include_save=False, include_concentration=False),
             'action': 'reaction', 'reaction_type': 'feather_fall', 'reaction_resolved': True,
             'pending_reaction_id': window.pending_snapshot['pending_reaction_id'], 'actor_id': window.caster_id,
-            'reaction_prompt': None, 'pending_counterspell': False, 'pending_defense': False,
-            'pending_damage': False, 'cancelled': True, 'narration': narration}
+            'narration': narration}
         if closing:
             effect = {**_waiting_effect(window), 'outcome': 'cancelled',
                 'counterspell_events': deepcopy(window.events)}

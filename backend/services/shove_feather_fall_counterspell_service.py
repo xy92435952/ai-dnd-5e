@@ -1,11 +1,13 @@
 """Continue a paid Feather Fall against the original shove command."""
 from copy import deepcopy
+from functools import partial as _partial
 
 from fastapi import HTTPException
 
 from models import Character
 from schemas.ws_events import CombatUpdate
 from services.combat_command_service import combat_receipt, remember_combat_response
+from services.combat_pipeline import feather_fall_counter_base as _fall_counter
 from services.enemy_feather_fall_counterspell_service import (
     begin_enemy_fall_window, enemy_fall_caster, enemy_fall_window_matches, finish_enemy_fall_spell,
     open_enemy_fall_counter, require_enemy_fall_payment,
@@ -35,22 +37,25 @@ async def stage_enemy_shove_fall(db, session, combat, target, frame, *, countere
     from services.combat_shove_fall_service import OWNER, set_shove_fall_wait
 
     owner, target_id = frame['owner_id'], frame['target_id']
-    last_effect = None
-    while True:
-        window = await begin_enemy_fall_window(db, session, combat, target, frame['event'],
+
+    async def begin_window(countered_casters):
+        return await begin_enemy_fall_window(db, session, combat, target, frame['event'],
             pending={OWNER: owner, 'target_id': target_id},
             parent={'parent_kind': KIND, 'owner_id': owner, 'shove_request_id': frame['request']['request_id'],
                 'countered_casters': list(countered_casters)},
             allow_ally=True, declined=countered_casters)
-        if window is None:
-            return last_effect, None
+
+    def on_window_opened(window, countered_casters):
         frame['countered_casters'] = list(countered_casters)
         set_shove_fall_wait(combat, owner, frame, window.pending_spell_id)
-        effect, prompt = await open_enemy_fall_counter(db, session, combat, target, window)
-        if prompt or effect['outcome'] != 'countered':
-            return effect, prompt
-        last_effect = effect
-        countered_casters = (*countered_casters, window.caster_id)
+
+    return await _fall_counter.stage_enemy_fall_with_backup_casters(
+        begin_window=begin_window,
+        open_counter=_partial(open_enemy_fall_counter, db, session, combat, target),
+        is_countered=lambda effect: effect['outcome'] == 'countered',
+        on_window_opened=on_window_opened,
+        countered_casters=countered_casters,
+    )
 
 
 def _parent(combat, window):
@@ -73,12 +78,8 @@ def _parent(combat, window):
             pass
         return None
     payload = (cast.get('origin') or {}).get('payload') or {}
-    spell = window.stack[0]
-    if (combat is None or window.engine != 'defense' or cast.get('parent_kind') != KIND
-            or window.combat_id != str(combat.id) or pending.get('shove_fall_owner_id') != cast.get('owner_id')
-            or payload.get('reaction_type') != 'feather_fall' or payload.get('character_id') != window.caster_id
-            or spell.caster_id != window.caster_id or spell.side != 'party' or spell.spell_name != '羽落术'
-            or spell.spell_level != (cast.get('payment') or {}).get('slot_level_number')):
+    if (not _fall_counter.party_feather_fall_header_matches(combat, window, parent_kind=KIND)
+            or pending.get('shove_fall_owner_id') != cast.get('owner_id')):
         return None
     try:
         event, frame = require_shove_fall(combat, window.caster_id, ReactionRequest(**payload), pending,
@@ -97,9 +98,7 @@ def parent_matches(combat, window):
 
 def require_origin_receipt(session, window, *, combat):
     from api.combat.schemas import GrappleShoveRequest
-    from services.combat_feather_fall_service import require_combat_feather_fall_payment
     from services.combat_turn_command_service import turn_command_key, turn_command_payload
-    from services.feather_fall_service import FeatherFallError
 
     parent = _parent(combat, window)
     if parent is None:
@@ -126,11 +125,8 @@ def require_origin_receipt(session, window, *, combat):
         raise HTTPException(409, '原推撞羽落术反应已变化，请刷新。')
     require_waiting_receipt(session, window, origin['receipt_key'], window.caster_id, origin['payload'],
         waiting='pending_damage')
-    try:
-        saved = require_combat_feather_fall_payment(session, combat, event['id'], window.caster_id,
-            cast['fall_snapshot'], [event['target_id']], cast['payment'])
-    except FeatherFallError as exc:
-        raise HTTPException(409, str(exc)) from exc
+    saved = _fall_counter.require_feather_fall_payment(session, combat, window.caster_id, cast['fall_snapshot'],
+        event['id'], [event['target_id']], cast['payment'])
     if saved['outcome'] is not None:
         raise HTTPException(409, '原羽落术费用已结算，请刷新。')
 
@@ -173,8 +169,7 @@ def _cancel(db, session, combat, window):
         cancel_combat_feather_fall_payment(session, combat, event['id'], window.caster_id, snapshot,
             [event['target_id']], cast['payment'])
         finish_window(db, session, combat, window)
-    flags = {'reaction_prompt': None, 'pending_damage': False, 'pending_counterspell': False, 'pending_movement': False,
-        'pending_save': False, 'pending_concentration': False, 'pending_defense': False, 'cancelled': True}
+    flags = _fall_counter.cancelled_feather_fall_flags()
     if automatic:
         flags.update(combat_over=bool(cast.get('closing_combat')), reaction_effect=effect)
     owner = cast['owner_id']
