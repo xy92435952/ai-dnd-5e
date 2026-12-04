@@ -55,3 +55,64 @@ async def generate_opening(parsed: dict, raw_scene: str, dm_style: str | None = 
         logger.warning("开场白生成失败，使用原始场景描述: %s", exc)
 
     return raw_scene or f"你站在{parsed.get('setting', '一个神秘的地方')}的入口处。冒险即将开始。"
+
+
+STARTER_BEACON_OPENING_CHOICES: list[dict[str, str]] = [
+    {
+        "text": "向艾拉询问灯塔熄灭前后的细节，并借用她的风灯或细绳",
+        "intent": "dialogue",
+    },
+    {
+        "text": "顺着石阶登上灯塔主门，查明塔内灯火熄灭的原因",
+        "intent": "explore",
+    },
+    {
+        "text": "沿着海岸小径绕向侧窗与岸钟信号台，看看能否先给返乡船发信号",
+        "intent": "explore",
+    },
+]
+
+
+def build_opening_choices(parsed: dict | None, location_graph: dict | None = None) -> list[dict[str, str]]:
+    """Build spoiler-safe opening choices without an extra LLM round-trip."""
+    parsed = parsed or {}
+    authored = parsed.get("opening_choices")
+    if isinstance(authored, list) and authored:
+        normalized = []
+        for item in authored[:4]:
+            if isinstance(item, str) and item.strip():
+                normalized.append({"text": item.strip()})
+            elif isinstance(item, dict) and str(item.get("text") or "").strip():
+                choice = {"text": str(item["text"]).strip()}
+                if item.get("intent"):
+                    choice["intent"] = str(item["intent"]).strip()
+                normalized.append(choice)
+        if normalized:
+            return normalized
+
+    starter = parsed.get("starter_template")
+    if isinstance(starter, dict) and starter.get("id") == "the-last-beacon":
+        return [dict(item) for item in STARTER_BEACON_OPENING_CHOICES]
+
+    choices: list[dict[str, str]] = [
+        {"text": "仔细观察四周环境，留意可疑的线索与可见去路", "intent": "explore"},
+    ]
+    nodes = (location_graph or {}).get("nodes") if isinstance(location_graph, dict) else None
+    edges = (location_graph or {}).get("edges") if isinstance(location_graph, dict) else None
+    current_id = (location_graph or {}).get("current_location_id") if isinstance(location_graph, dict) else None
+    if isinstance(nodes, list) and isinstance(edges, list) and current_id:
+        names_by_id = {
+            str(n.get("id")): str(n.get("name") or "").strip()
+            for n in nodes
+            if isinstance(n, dict) and n.get("id")
+        }
+        for edge in edges:
+            if not isinstance(edge, dict):
+                continue
+            if str(edge.get("from")) == str(current_id):
+                dest_name = names_by_id.get(str(edge.get("to") or ""))
+                if dest_name:
+                    choices.append({"text": f"前往「{dest_name}」查看情况", "intent": "explore"})
+                    break
+    choices.append({"text": "与附近能见到的人搭话，打听当前局势", "intent": "dialogue"})
+    return choices[:3]

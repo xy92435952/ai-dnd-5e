@@ -115,6 +115,20 @@
   gap: 5px;
   flex-shrink: 0;
 }
+.step-dot-button {
+  background: transparent;
+  border: 0;
+  padding: 2px 4px;
+  cursor: pointer;
+  border-radius: 8px;
+  transition: transform .18s ease, opacity .18s ease;
+}
+.step-dot-button:hover {
+  transform: translateY(-1px);
+}
+.step-dot-button:hover .dot {
+  box-shadow: 0 0 16px -2px rgba(99, 199, 155, .75);
+}
 .step-dot .dot {
   width: 30px; height: 30px;
   border-radius: 50%;

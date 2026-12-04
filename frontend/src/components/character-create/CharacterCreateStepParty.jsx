@@ -45,6 +45,12 @@ export default function CharacterCreateStepParty({ ctx }) {
         handleGenerateParty={handleGenerateParty}
         error={error}
       />
+
+      {!generatingParty && companions.length !== partySize - 1 && (
+        <p className="create-step-guidance party-step-hint" role="status">
+          当前选择了 {partySize} 人队伍：请先点击上方「生成 AI 队友」，或切换为「1 人」独自冒险后继续。
+        </p>
+      )}
       </>}
     </div>
   )

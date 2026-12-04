@@ -56,3 +56,6 @@ async def test_full_preset_creates_and_starts_solo(client, db_session, sample_us
     assert started.status_code == 200, started.text
     snapshot = await client.get('/game/sessions/' + started.json()['session_id'], headers=auth(sample_user))
     assert snapshot.status_code == 200
+    opening_choices = snapshot.json()['game_state']['last_turn']['player_choices']
+    assert len(opening_choices) == 3
+    assert all(choice.get('text') for choice in opening_choices)

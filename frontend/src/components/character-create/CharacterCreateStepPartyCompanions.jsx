@@ -122,7 +122,7 @@ export default function CharacterCreateStepPartyCompanions({ companions, generat
       {!generatingParty && (
         <div className="companions-regenerate-row">
           <button
-            className="btn-ghost companions-regenerate-button"
+            className={`${companions.length > 0 ? 'btn-ghost' : 'btn-gold'} companions-regenerate-button`}
             type="button"
             onClick={() => handleGenerateParty()}
           >

@@ -93,6 +93,7 @@ export default function CharacterCreate() {
   const [generatingParty, setGeneratingParty] = useState(false)
   const generatingPartyRef = useRef(false)
   const [savedCharId,     setSavedCharId]     = useState(null)
+  const [activePresetId,  setActivePresetId]  = useState(null)
   const [saving,          setSaving]          = useState(false)
   const [appearanceBusy, setAppearanceBusy] = useState(false)
   const [error,           setError]           = useState('')
@@ -222,6 +223,7 @@ export default function CharacterCreate() {
     setChosenFeats([])
     setNarrative({ personality: character.personality, backstory: character.backstory,
       speech_style: character.speech_style, combat_preference: character.combat_preference, catchphrase: '' })
+    setActivePresetId(preset.id)
     setError('')
   }
 
@@ -543,15 +545,28 @@ export default function CharacterCreate() {
           const n = i + 1
           const done = step > n
           const cur = step === n
+          const canJumpBack = done && !generatingParty && !saving
           return (
             <React.Fragment key={i}>
-              <div
-                className={`step-dot ${done ? 'done' : cur ? 'cur' : ''}`}
-                aria-current={cur ? 'step' : undefined}
-              >
-                <div className="dot">{done ? '✓' : n}</div>
-                <div className="lbl">{label}</div>
-              </div>
+              {canJumpBack ? (
+                <button
+                  type="button"
+                  className="step-dot done step-dot-button"
+                  onClick={() => setStep(n)}
+                  title={`返回第 ${n} 步：${label}`}
+                >
+                  <span className="dot">✓</span>
+                  <span className="lbl">{label}</span>
+                </button>
+              ) : (
+                <div
+                  className={`step-dot ${done ? 'done' : cur ? 'cur' : ''}`}
+                  aria-current={cur ? 'step' : undefined}
+                >
+                  <div className="dot">{done ? '✓' : n}</div>
+                  <div className="lbl">{label}</div>
+                </div>
+              )}
               {i < STEPS.length - 1 && <div className={`step-line ${done ? 'done' : ''}`} aria-hidden="true" />}
             </React.Fragment>
           )
@@ -568,9 +583,40 @@ export default function CharacterCreate() {
         </div>
       )}
 
-      {step === 1 && form.level === 1 && <aside className="create-starter"><strong>初次冒险？采用完整的 1 级预设</strong><p>包含属性、技能、装备、语言与法术。会替换当前建角内容，之后每一步都能修改。</p>
-        {starterCharacters.map(preset => <button type="button" className="btn-ghost" key={preset.id} disabled={saving || !!savedCharId} onClick={() => applyStarter(preset)}>{preset.label}</button>)}
-      </aside>}
+      {step === 1 && form.level === 1 && (
+        <aside className="create-starter">
+          <strong>初次冒险？采用完整的 1 级预设</strong>
+          <p>包含属性、技能、装备、语言与法术。会替换当前建角内容，之后每一步都能修改。</p>
+          <div className="create-starter-actions">
+            {starterCharacters.map(preset => (
+              <button
+                type="button"
+                className="btn-ghost create-starter-preset"
+                data-selected={activePresetId === preset.id ? 'true' : 'false'}
+                aria-pressed={activePresetId === preset.id}
+                key={preset.id}
+                disabled={saving || !!savedCharId}
+                onClick={() => applyStarter(preset)}
+              >{preset.label}</button>
+            ))}
+          </div>
+          {activePresetId && !savedCharId && step1Valid && step2Valid && step3Valid && step4Valid && stepFeatValid && (
+            <div className="create-starter-quickbar" role="status">
+              <span>已载入完整 1 级预设「{form.name}」（{form.race} · {form.char_class}），可直接开团或继续向下微调。</span>
+              <button
+                type="button"
+                className="btn-gold create-starter-quickstart"
+                disabled={saving || appearanceBusy}
+                onClick={handleSaveAndContinue}
+              >
+                {saving
+                  ? (isMultiplayerCreate ? '✦ 加入房间中… ✦' : '✦ 保存角色中… ✦')
+                  : (isMultiplayerCreate ? '✦ 直接使用预设加入房间 ✦' : '✦ 直接使用预设进入队伍配置 ▶ ✦')}
+              </button>
+            </div>
+          )}
+        </aside>
+      )}
       {step === 2 && recommendation && <aside className="create-starter"><p>可采用偏向当前职业的标准数组，再自行调整。近战、远程等不同玩法仍可重新分配。</p><button type="button" className="btn-ghost" onClick={applyRecommendedAbilities}>采用职业推荐属性</button></aside>}
       {step === 1 && <CharacterCreateStepBasics ctx={ctx} />}
       {step === 1 && <RulesPanel rules={rules} onChange={isMultiplayerCreate || savedCharId ? undefined : setRules} />}

@@ -10,7 +10,7 @@ from schemas.game_responses import CreateSessionResponse, SessionDetail, Session
 from services.character_roster import CharacterRoster
 from services.campaign_visibility_service import public_campaign_state, public_game_state, public_log_entry
 from services.dm_styles import normalize_dm_style
-from services.game_opening_service import generate_opening
+from services.game_opening_service import build_opening_choices, generate_opening
 from services.location_graph_service import (
     build_location_graph_from_module,
     ensure_location_graph_state,
@@ -54,6 +54,7 @@ async def create_session(
 
     location_graph = build_location_graph_from_module(parsed)
     loot_pool = build_loot_pool_from_module(parsed)
+    opening_choices = build_opening_choices(parsed, location_graph)
     session = Session(
         user_id=user_id,
         module_id=req.module_id,
@@ -67,6 +68,11 @@ async def create_session(
             "dm_style": dm_style,
             "location_graph": location_graph,
             "loot_pool": loot_pool,
+            "last_turn": {
+                "player_choices": opening_choices,
+                "needs_check": None,
+                "last_actor_user_id": None,
+            },
         },
         save_name=req.save_name or f"冒险-{module.name}",
     )
