@@ -43,7 +43,7 @@
   padding: 7px 8px;
   border: 1px solid rgba(213,184,121,.22);
   border-radius: 5px;
-  background: rgba(10,6,4,.48);
+  background: rgba(11, 14, 22, .48);
   color: var(--parchment-dark);
   font-family: var(--font-mono);
   font-size: 9px;
@@ -77,7 +77,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   padding: 12px;
-  background: linear-gradient(180deg, rgba(10,6,4,.82), rgba(10,6,4,.96));
+  background: linear-gradient(180deg, rgba(11, 14, 22, .82), rgba(11, 14, 22, .96));
   border: 1px solid rgba(138,90,24,.48);
   border-radius: 8px;
 }
@@ -86,7 +86,7 @@
   padding: 10px;
   border: 1px solid rgba(213,184,121,.22);
   border-radius: 6px;
-  background: rgba(26,18,8,.42);
+  background: rgba(19, 23, 35, .42);
   scroll-margin-top: 10px;
 }
 .journal-section:focus-visible {
@@ -167,7 +167,7 @@
   margin: 0;
   color: var(--parchment-dark);
   font-size: 12px;
-  font-style: italic;
+  font-style: normal;
 }
 .journal-quest-timeline {
   display: grid;
@@ -411,7 +411,7 @@
   border-radius: 4px;
   background: rgba(42,106,58,.14);
   color: var(--emerald-light);
-  font-style: italic;
+  font-style: normal;
 }
 .journal-card .journal-companion-reaction span {
   color: var(--parchment-dark);
@@ -522,7 +522,7 @@
   padding: 12px;
   border: 1px solid rgba(240,208,96,.32);
   border-radius: 6px;
-  background: linear-gradient(180deg, rgba(26,18,8,.72), rgba(10,6,4,.86));
+  background: linear-gradient(180deg, rgba(19, 23, 35, .72), rgba(11, 14, 22, .86));
 }
 .checkpoint-scope {
   min-width: 0;
@@ -589,7 +589,7 @@
   padding: 10px;
   border: 1px solid rgba(138,90,24,.42);
   border-radius: 6px;
-  background: rgba(10,6,4,.72);
+  background: rgba(11, 14, 22, .72);
 }
 .checkpoint-preview-section {
   min-width: 0;
@@ -619,7 +619,7 @@
   margin: 0;
   color: var(--parchment-dark);
   font-size: 12px;
-  font-style: italic;
+  font-style: normal;
 }
 .checkpoint-error {
   margin: 0;
@@ -701,7 +701,7 @@
   padding: 10px;
   border: 1px solid rgba(138,90,24,.42);
   border-radius: 6px;
-  background: rgba(10,6,4,.72);
+  background: rgba(11, 14, 22, .72);
 }
 .loot-row {
   min-width: 0;
@@ -861,7 +861,7 @@
     linear-gradient(rgba(213,184,121,.04) 1px, transparent 1px),
     linear-gradient(90deg, rgba(213,184,121,.04) 1px, transparent 1px),
     radial-gradient(circle at 50% 42%, rgba(47,168,184,.14), transparent 64%),
-    rgba(10,6,4,.82);
+    rgba(11, 14, 22, .82);
   background-size: 28px 28px, 28px 28px, auto, auto;
 }
 .location-map-svg {
@@ -898,7 +898,7 @@
   padding: 7px 8px;
   border: 1px solid rgba(213,184,121,.35);
   border-radius: 6px;
-  background: rgba(26,18,8,.88);
+  background: rgba(19, 23, 35, .88);
   color: var(--parchment);
   box-shadow: 0 8px 24px rgba(0,0,0,.28);
 }
@@ -954,7 +954,7 @@
   padding: 10px;
   border: 1px solid rgba(213,184,121,.22);
   border-radius: 6px;
-  background: rgba(26,18,8,.4);
+  background: rgba(19, 23, 35, .4);
 }
 .location-map-detail-grid h4 {
   margin: 0 0 6px;
@@ -1282,7 +1282,7 @@
   padding: 10px;
   border: 1px solid rgba(138,90,24,.42);
   border-radius: 6px;
-  background: rgba(10,6,4,.64);
+  background: rgba(11, 14, 22, .64);
 }
 .location-encounter-card {
   min-width: 0;
@@ -1592,7 +1592,7 @@
   padding: 10px;
   border: 1px solid rgba(138,90,24,.42);
   border-radius: 6px;
-  background: rgba(10,6,4,.72);
+  background: rgba(11, 14, 22, .72);
 }
 .rest-member {
   min-width: 0;
@@ -1653,7 +1653,7 @@
   margin: 0;
   color: var(--parchment-dark);
   font-size: 12px;
-  font-style: italic;
+  font-style: normal;
 }
 .rest-modal-actions {
   display: flex;
@@ -1776,7 +1776,7 @@
   margin: 0;
   color: var(--parchment-dark);
   font-size: 12px;
-  font-style: italic;
+  font-style: normal;
 }
 .prepare-modal-actions {
   display: flex;

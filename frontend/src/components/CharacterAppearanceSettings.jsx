@@ -20,14 +20,14 @@ export default function CharacterAppearanceSettings({ character, onSaved }) {
     } catch (e) { setNotice(e.message) }
     finally { setBusy(false) }
   }
-  return <div>
-    {!draft && <button type="button" className="btn" onClick={() => { setDraft(character); setNotice('') }}>编辑性别与形象</button>}
+  return <div className="character-appearance-settings">
+    {!draft && <button type="button" className="btn-ghost character-appearance-trigger" onClick={() => { setDraft(character); setNotice('') }}>编辑性别与形象</button>}
     {draft && <>
       <CharacterAppearanceEditor value={draft} onChange={setDraft} disabled={busy} onBusyChange={setUploading} />
       <div className="appearance-actions">
-        <button type="button" disabled={busy || uploading} onClick={save}>{busy ? '保存中…' : '保存角色形象'}</button>
-        <button type="button" disabled={busy || uploading} onClick={() => setDraft(null)}>取消</button>
-        <button type="button" disabled={busy || uploading} onClick={async () => {
+        <button type="button" className="btn-gold" disabled={busy || uploading} onClick={save}>{busy ? '保存中…' : '保存角色形象'}</button>
+        <button type="button" className="btn-ghost" disabled={busy || uploading} onClick={() => setDraft(null)}>取消</button>
+        <button type="button" className="btn-ghost" disabled={busy || uploading} onClick={async () => {
           setBusy(true)
           try { const latest = await charactersApi.get(character.id); onSaved(latest); setDraft(latest); setNotice('已重新加载，请重新选择外观。') }
           catch (e) { setNotice(e.message) }
@@ -35,6 +35,6 @@ export default function CharacterAppearanceSettings({ character, onSaved }) {
         }}>重新加载外观</button>
       </div>
     </>}
-    {notice && <p role="status">{notice}</p>}
+    {notice && <p className="character-appearance-notice" role="status">{notice}</p>}
   </div>
 }

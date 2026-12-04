@@ -86,9 +86,11 @@
   height: 12px;
   display: flex;
   gap: 1px;
-  background: #0a0604;
-  border: 1px solid #0a0604;
-  box-shadow: 0 0 0 1px rgba(240,208,96,.5), inset 0 1px 2px rgba(0,0,0,.8);
+  background: #0a0d15;
+  border: 1px solid #0a0d15;
+  border-radius: 3px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(214, 182, 111, .38), inset 0 1px 2px rgba(0, 0, 0, .8);
   margin-bottom: 4px;
 }
 .hp-segmented .seg {
@@ -97,7 +99,7 @@
   box-shadow: inset 0 1px 0 rgba(255,255,255,.3);
   transition: background .3s;
 }
-.hp-segmented .seg.empty { background: linear-gradient(180deg, #1a0a04, #0a0604); box-shadow: inset 0 1px 0 rgba(240,208,96,.15); }
+.hp-segmented .seg.empty { background: linear-gradient(180deg, #161b28, #0c1018); box-shadow: inset 0 1px 0 rgba(248, 232, 190, .08); }
 .hp-segmented.healthy .seg:not(.empty) { background: linear-gradient(180deg, #6ac484, #2a6a3a); }
 .hp-segmented.mid     .seg:not(.empty) { background: linear-gradient(180deg, #f0c864, #8a5a10); }
 .hp-segmented .seg.shield { background: linear-gradient(180deg, #a8c4f0, #4a6a9a); }
@@ -132,10 +134,11 @@
 }
 
 .combat-spell-slot-panel {
-  padding: 8px 10px;
-  border: 1px solid rgba(138,90,24,.5);
-  background: linear-gradient(180deg, #1a1208, #0a0604);
-  box-shadow: inset 0 1px 0 rgba(240,208,96,.15);
+  padding: 9px 11px;
+  border: 1px solid rgba(214, 182, 111, .26);
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(18, 22, 34, .92), rgba(11, 14, 22, .96));
+  box-shadow: inset 0 1px 0 rgba(248, 232, 190, .09);
 }
 .combat-spell-slot-title {
   margin-bottom: 6px;
@@ -392,23 +395,23 @@
 .skill-bar {
   display: flex;
   gap: 6px;
-  padding: 8px 10px;
-  background: linear-gradient(180deg, #1a1208, #0a0604);
-  border: 1px solid rgba(138,90,24,.5);
-  border-radius: 2px;
-  box-shadow: inset 0 1px 0 rgba(240,208,96,.15), 0 0 0 1px #0a0604;
+  padding: 10px;
+  background: linear-gradient(180deg, rgba(16, 20, 30, .92), rgba(10, 13, 20, .96));
+  border: 1px solid rgba(214, 182, 111, .26);
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 rgba(248, 232, 190, .09), 0 8px 22px -12px rgba(0, 0, 0, .75);
   justify-content: center;
   flex-wrap: wrap;
 }
 .slot-key {
   position: relative;
   width: 56px; height: 56px;
-  background: linear-gradient(180deg, #2a1e10, #0e0a06);
-  border: 1px solid rgba(138,90,24,.55);
+  background: linear-gradient(180deg, rgba(28, 34, 48, .94), rgba(16, 20, 30, .98));
+  border: 1px solid rgba(214, 182, 111, .26);
   box-shadow:
-    inset 0 1px 0 rgba(240,208,96,.2),
-    inset 0 -2px 6px rgba(0,0,0,.5),
-    0 0 0 1px #0a0604;
+    inset 0 1px 0 rgba(248, 232, 190, .12),
+    inset 0 -2px 6px rgba(0, 0, 0, .42),
+    0 4px 10px -6px rgba(0, 0, 0, .65);
   cursor: pointer;
   transition: all .15s;
   display: grid; place-items: center;
@@ -442,7 +445,7 @@
 .slot-key.bonus   { color: #a0e0b0; }
 .slot-key.move    { color: #a0d8f0; }
 .slot-key.item    { color: #e5d28f; }
-.slot-key.empty   { opacity: .35; cursor: not-allowed; background: repeating-linear-gradient(45deg, #0a0604, #0a0604 4px, #1a1208 4px, #1a1208 8px); }
+.slot-key.empty   { opacity: .35; cursor: not-allowed; background: repeating-linear-gradient(45deg, #0b0e16, #0b0e16 4px, #161b28 4px, #161b28 8px); }
 .slot-key .hot {
   position: absolute;
   top: 2px; left: 3px;
@@ -630,12 +633,12 @@
 }
 .combat-turn-select {
   min-width: 0;
-  padding: 5px 8px;
-  border: 1px solid var(--wood-light);
-  border-radius: 4px;
-  background: rgba(10,6,2,0.65);
+  padding: 6px 8px;
+  border: 1px solid rgba(214, 182, 111, .28);
+  border-radius: 6px;
+  background: rgba(16, 20, 30, .92);
   color: var(--parchment);
-  font-size: 10px;
+  font-size: 11px;
 }
 .combat-turn-weapon-select {
   grid-column: 1 / -1;
@@ -816,8 +819,9 @@
 .combat-log {
   min-width: 0;
   padding: 8px 10px;
-  background: linear-gradient(180deg, rgba(0,0,0,.4), rgba(0,0,0,.7));
-  border: 1px solid rgba(138,90,24,.4);
+  background: linear-gradient(180deg, rgba(14, 18, 28, .82), rgba(9, 12, 19, .92));
+  border: 1px solid rgba(214, 182, 111, .24);
+  border-radius: 8px;
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--parchment-dark);
@@ -828,7 +832,7 @@
 }
 .log-entry {
   padding: 6px 0;
-  border-bottom: 1px dashed rgba(138,90,24,.2);
+  border-bottom: 1px dashed rgba(214, 182, 111, .2);
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr);
   gap: 8px;
