@@ -7247,7 +7247,7 @@ button.companion-signal-item:focus-visible {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: linear-gradient(180deg, #06040a 0%, #0a0604 100%);
+  background: linear-gradient(180deg, #080a0f 0%, #0b0e16 100%);
   position: relative;
   z-index: 1;
 }
@@ -7255,17 +7255,16 @@ button.companion-signal-item:focus-visible {
 /* 回合横幅 */
 .turn-banner {
   position: relative;
-  padding: 14px 24px;
+  padding: 10px 20px;
   background:
-    radial-gradient(ellipse at 50% 0%, rgba(47,168,184,.3) 0%, transparent 70%),
-    linear-gradient(180deg, #0c1a1e 0%, #06101a 100%);
-  border-top: 1px solid rgba(127,232,248,.3);
-  border-bottom: 1px solid rgba(127,232,248,.3);
+    radial-gradient(ellipse 65% 80% at 50% 0%, rgba(50, 168, 184, .18) 0%, transparent 72%),
+    linear-gradient(180deg, rgba(16, 21, 32, .96) 0%, rgba(11, 14, 22, .98) 100%);
+  border-top: 1px solid rgba(214, 182, 111, .20);
+  border-bottom: 1px solid rgba(107, 224, 238, .26);
   text-align: center;
   box-shadow:
-    inset 0 1px 0 rgba(127,232,248,.3),
-    inset 0 -1px 0 rgba(127,232,248,.15),
-    0 0 30px -6px rgba(47,168,184,.4);
+    inset 0 1px 0 rgba(248, 232, 190, .10),
+    0 8px 24px -10px rgba(0, 0, 0, .75);
   overflow: hidden;
 }
 .turn-banner::before {
@@ -7366,27 +7365,34 @@ button.companion-signal-item:focus-visible {
   flex: 1;
   min-width: 12px;
 }
+.turn-banner .audio-launcher,
 .turn-threat-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   min-width: 76px;
-  min-height: 28px;
-  padding: 4px 10px;
-  background: transparent;
-  border: 1px solid rgba(138,90,24,.5);
-  color: var(--parchment-dark);
-  font-family: var(--font-mono);
-  font-size: 10px;
+  min-height: 32px;
+  padding: 5px 11px;
+  background: rgba(20, 25, 36, .78);
+  border: 1px solid rgba(214, 182, 111, .28);
+  border-radius: 7px;
+  color: var(--parchment);
+  font-family: var(--font-ui, var(--font-mono));
+  font-size: 12px;
+  line-height: 1.2;
   letter-spacing: 0;
   white-space: nowrap;
   cursor: pointer;
   transition: background .15s, border-color .15s, color .15s, transform .15s;
 }
+.turn-banner .audio-launcher > span:first-child {
+  font-size: 14px;
+  line-height: 1;
+}
 .turn-threat-toggle:hover {
-  border-color: rgba(240,200,100,.75);
-  color: var(--gold);
+  border-color: rgba(240, 215, 151, .65);
+  color: var(--flame);
   transform: translateY(-1px);
 }
 .turn-threat-toggle.active {
@@ -7517,9 +7523,9 @@ button.companion-signal-item:focus-visible {
 .init-ribbon {
   display: flex;
   gap: 6px;
-  padding: 10px 14px;
-  background: linear-gradient(180deg, rgba(0,0,0,.75), rgba(0,0,0,.5));
-  border-bottom: 1px solid rgba(138,90,24,.35);
+  padding: 8px 14px;
+  background: rgba(11, 14, 21, .88);
+  border-bottom: 1px solid rgba(214, 182, 111, .20);
   overflow-x: auto;
   align-items: center;
   scrollbar-width: none;
@@ -7528,7 +7534,7 @@ button.companion-signal-item:focus-visible {
 .init-ribbon-track {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 100%;
 }
 .init-ribbon-item {
@@ -7543,9 +7549,9 @@ button.companion-signal-item:focus-visible {
   flex-shrink: 0;
   width: 64px;
   padding: 4px;
-  background: linear-gradient(180deg, #1a1208, #0a0604);
-  border: 1px solid rgba(138,90,24,.5);
-  border-radius: 2px;
+  background: linear-gradient(180deg, rgba(24, 29, 41, .92), rgba(14, 18, 26, .96));
+  border: 1px solid rgba(214, 182, 111, .26);
+  border-radius: 8px;
   text-align: center;
   cursor: pointer;
   transition: all .18s;
@@ -7554,13 +7560,12 @@ button.companion-signal-item:focus-visible {
 }
 .init-ribbon .unit-chip:hover { transform: translateY(-2px); border-color: var(--amber); }
 .init-ribbon .unit-chip.active {
-  border-color: var(--arcane-light, #5fd8e8);
+  border-color: var(--arcane-light, #6be0ee);
   box-shadow:
-    0 0 0 1px #0a0604,
-    0 0 0 2px var(--arcane-light, #5fd8e8),
-    0 0 18px -2px var(--arcane-light, #5fd8e8);
-  background: linear-gradient(180deg, #0e2228, #0a0604);
-  transform: translateY(-6px);
+    0 0 0 1px rgba(107, 224, 238, .55),
+    0 8px 20px -6px rgba(50, 168, 184, .55);
+  background: linear-gradient(180deg, rgba(20, 42, 54, .95), rgba(12, 20, 29, .98));
+  transform: translateY(-3px);
 }
 .init-ribbon .unit-chip.next {
   border-color: rgba(127,232,248,.65);
@@ -8885,7 +8890,7 @@ button.companion-signal-item:focus-visible {
   100% { transform: translate(-50%, -90px)  scale(.8)  rotate(3deg);   opacity: 0; }
 }
 
-/* ══ 底部游戏化HUD：BG3 风格 ══ */
+/* ══ 底部游戏化HUD：黑曜石古金风格 ══ */
 .combat-hud {
   position: relative;
   display: grid;
@@ -8894,19 +8899,18 @@ button.companion-signal-item:focus-visible {
   min-width: 0;
   box-sizing: border-box;
   flex-shrink: 0;
-  padding: 14px 20px 18px;
-  background:
-    linear-gradient(180deg, transparent 0%, rgba(10,6,4,.9) 40%, rgba(10,6,4,1) 100%);
-  border-top: 1px solid rgba(138,90,24,.5);
-  box-shadow: inset 0 1px 0 rgba(240,208,96,.15), 0 -8px 24px -8px rgba(0,0,0,.9);
+  padding: 12px 20px 16px;
+  background: linear-gradient(180deg, rgba(13, 16, 24, .95) 0%, rgba(9, 11, 17, .99) 100%);
+  border-top: 1px solid rgba(214, 182, 111, .28);
+  box-shadow: inset 0 1px 0 rgba(248, 232, 190, .10), 0 -10px 28px -10px rgba(0, 0, 0, .85);
 }
 .combat-hud::before {
-  /* 顶部金线装饰 */
+  /* 顶部香槟古金细高光线 */
   content: '';
   position: absolute;
-  left: 10%; right: 10%; top: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, rgba(240,208,96,.7), transparent);
+  left: 12%; right: 12%; top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(240, 215, 151, .55), transparent);
 }
 
 /* HUD · 我方面板 */
@@ -8924,7 +8928,7 @@ button.companion-signal-item:focus-visible {
 .combat-hud-center {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 
 .hud-portrait {
@@ -8932,11 +8936,11 @@ button.companion-signal-item:focus-visible {
   display: flex;
   gap: 12px;
   align-items: center;
-  padding: 8px;
-  background: linear-gradient(180deg, #1a1208, #0a0604);
-  border: 1px solid rgba(138,90,24,.5);
-  border-radius: 2px;
-  box-shadow: inset 0 1px 0 rgba(240,208,96,.15);
+  padding: 10px 12px;
+  background: linear-gradient(180deg, rgba(24, 29, 41, .90), rgba(14, 17, 25, .96));
+  border: 1px solid rgba(214, 182, 111, .24);
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 rgba(248, 232, 190, .10);
 }
 .hud-portrait .big {
   position: relative;
@@ -9504,11 +9508,17 @@ button.companion-signal-item:focus-visible {
   box-sizing: border-box;
 }
 .combat-turn-compact-action {
-  padding: 5px 8px;
-  font-size: 10px;
+  padding: 7px 10px;
+  font-size: 12px;
 }
 .combat-turn-danger-action {
-  font-size: 9px;
+  grid-column: 1 / -1;
+  justify-content: center;
+  padding: 7px 10px;
+  background: rgba(140, 38, 44, .18);
+  border-color: rgba(224, 97, 102, .45);
+  color: #f5b4b7;
+  font-size: 12px;
 }
 .combat-turn-select {
   min-width: 0;
@@ -10445,10 +10455,13 @@ button.companion-signal-item:focus-visible {
 }
 .target-card {
   box-sizing: border-box;
-  padding: 10px 12px;
-  background: linear-gradient(180deg, rgba(60,10,10,.5), rgba(20,6,4,.7));
-  border: 1px solid rgba(196,40,40,.6);
-  box-shadow: inset 0 1px 0 rgba(240,64,64,.2), 0 0 18px -4px rgba(196,40,40,.4);
+  padding: 12px 14px;
+  background: linear-gradient(180deg, rgba(26, 20, 28, .96), rgba(14, 16, 24, .98));
+  border: 1px solid rgba(224, 97, 102, .48);
+  border-top: 2px solid var(--blood-light, #e06166);
+  border-radius: 10px;
+  backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 rgba(255, 200, 204, .12), 0 18px 40px -14px rgba(0, 0, 0, .85);
   margin-bottom: 8px;
 }
 .target-head {
@@ -10456,22 +10469,25 @@ button.companion-signal-item:focus-visible {
   justify-content: space-between;
   align-items: center;
   gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(224, 97, 102, .22);
 }
 .target-card .name {
   font-family: var(--font-display);
-  font-size: 14px;
-  color: #f4a0a0;
-  letter-spacing: .06em;
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffd6d8;
+  letter-spacing: .04em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .target-card .tag {
   flex-shrink: 0;
-  font-family: var(--font-mono);
-  font-size: 9px;
-  color: var(--parchment-dark);
-  letter-spacing: .15em;
+  font-family: var(--font-ui, var(--font-mono));
+  font-size: 11px;
+  color: var(--parchment);
+  letter-spacing: .06em;
 }
 .target-summary-strip {
   display: flex;
