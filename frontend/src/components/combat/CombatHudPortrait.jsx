@@ -25,6 +25,9 @@ export default function CombatHudPortrait({ session, character = null, playerCla
     <section className="hud-portrait" aria-label={`当前战斗角色 ${playerName}`}>
       <div className="hud-avatar big entity-avatar" aria-hidden="true">
         <EntityMedallion entity={{ ...player, char_class: player?.char_class || playerClass }} size="lg" lifeState={getCombatLifeState(player)} wounded={hpCurrent > 0 && hpRatio <= 0.25} />
+        <span className="hud-ac-shield" title={`护甲等级 ${player?.derived?.ac ?? player?.ac ?? 10}`}>
+          {player?.derived?.ac ?? player?.ac ?? 10}
+        </span>
       </div>
       <div className="stats">
         <div className="name">{playerName}{tokenLabel && <span className="token-code hud-identity-code">{tokenLabel}</span>}</div>

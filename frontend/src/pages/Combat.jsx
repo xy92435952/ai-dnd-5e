@@ -39,6 +39,7 @@ import {
   getRecoverableThrownWeapons,
   mergeThrownRecoveryResultIntoSession,
 } from '../utils/thrownRecovery'
+import '../styles/combat-v2.css'
 
 export default function Combat() {
   const { sessionId } = useParams()
@@ -190,6 +191,8 @@ export default function Combat() {
   const [thrownRecoveryError, setThrownRecoveryError] = useState('')
   const [resultLoading, setResultLoading] = useState(false)
   const [resultError, setResultError] = useState('')
+  const [logFloatingOpen, setLogFloatingOpen] = useState(true)
+  const [tablePopoverOpen, setTablePopoverOpen] = useState(false)
   const recoverableThrownWeapons = useMemo(
     () => getRecoverableThrownWeapons(session, recoveryCharacterId),
     [session, recoveryCharacterId],
@@ -415,22 +418,54 @@ export default function Combat() {
   }
 
   return (
-    <div className="combat-page-shell">
+    <div className="combat-page-shell combat-v2-shell">
       {aiRecoveryPanel}
       <DiceRollerOverlay />
+      <div className="combat-v2-utility-cluster" role="group" aria-label="桌面浮岛快捷开关">
+        <button
+          type="button"
+          className={`combat-v2-pill${logFloatingOpen ? ' active' : ''}`}
+          aria-pressed={logFloatingOpen}
+          onClick={() => setLogFloatingOpen(v => !v)}
+        >
+          战报浮窗
+        </button>
+        <button
+          type="button"
+          className={`combat-v2-pill${tablePopoverOpen ? ' active' : ''}`}
+          aria-expanded={tablePopoverOpen}
+          onClick={() => setTablePopoverOpen(v => !v)}
+        >
+          桌台与战术
+        </button>
+      </div>
       {combat.reaction_pending && !reactionPrompt && !reactionRecoveryPrompt && <aside className="reaction-watch" role="status">
         正在等待角色完成反应选择，完成后继续当前回合。
       </aside>}
-      {controllers && <PartyControlPanel
-        party={party}
-        controllers={controllers}
-        selectedId={effectivePlayerId}
-        controlledIds={session.controlled_character_ids || []}
-        editableIds={session.is_multiplayer ? [session.player?.id].filter(Boolean) : party.map(character => character.id)}
-        disabled={changingController || isProcessing || combatSyncBlocked}
-        showActorSelect={false}
-        onChangeControl={handleChangeControl}
-      />}
+      <div className="combat-v2-table-popover" data-open={tablePopoverOpen ? 'true' : 'false'}>
+        {controllers && <PartyControlPanel
+          party={party}
+          controllers={controllers}
+          selectedId={effectivePlayerId}
+          controlledIds={session.controlled_character_ids || []}
+          editableIds={session.is_multiplayer ? [session.player?.id].filter(Boolean) : party.map(character => character.id)}
+          disabled={changingController || isProcessing || combatSyncBlocked}
+          showActorSelect={false}
+          onChangeControl={handleChangeControl}
+        />}
+        {!combatOver && effectivePlayerId && (session.controlled_character_ids || [effectivePlayerId]).includes(effectivePlayerId) &&
+          <ExplorationNarrativeCantripPanel key={`battle-observation:${sessionId}:${myUserId}:${effectivePlayerId}`}
+            sessionId={sessionId} characterId={effectivePlayerId} userId={myUserId}
+            revision={combat?.session_revision ?? session.session_revision} combatRevision={combat?.combat_revision} combatMode
+            disabled={isProcessing || combatSyncBlocked}
+            onChanged={async () => {
+              await loadSessionSnapshot()
+              await runtime.reloadCombat({ throwOnError: true, scheduleAi: false })
+            }} />}
+        <ReadyAttackControl key={playerId || myCharacterId} actor={controlledCharacter} isRanged={isRanged}
+          ready={turnState?.ready_action} combat={combat} actorId={playerId} selectedTarget={selectedTarget}
+          disabled={readyDisabled} onReady={actions.handleReadyAttack} onReadyMove={chooseReadyMove} />
+      </div>
 
       {runtime.concentrationNeedsRecovery && <div className="combat-recovery-banner" role="status">
         <span>上次结束专注尚未确认，请取回原操作结果。</span>
@@ -491,16 +526,6 @@ export default function Combat() {
             await runtime.reloadCombat({ throwOnError: true, scheduleAi: false })
           }} />}
 
-      {!combatOver && effectivePlayerId && (session.controlled_character_ids || [effectivePlayerId]).includes(effectivePlayerId) &&
-        <ExplorationNarrativeCantripPanel key={`battle-observation:${sessionId}:${myUserId}:${effectivePlayerId}`}
-          sessionId={sessionId} characterId={effectivePlayerId} userId={myUserId}
-          revision={combat?.session_revision ?? session.session_revision} combatRevision={combat?.combat_revision} combatMode
-          disabled={isProcessing || combatSyncBlocked}
-          onChanged={async () => {
-            await loadSessionSnapshot()
-            await runtime.reloadCombat({ throwOnError: true, scheduleAi: false })
-          }} />}
-
       <MultiplayerTurnBar
         room={room}
         controller={currentTurnEntity?.controller}
@@ -519,39 +544,41 @@ export default function Combat() {
           onClick={reconnectCombat}>{reconnecting ? '正在连接…' : '重新连接'}</button>
       </div>}
 
-      <TurnBanner
-        roundNumber={combat?.round_number || 1}
-        currentTurnName={currentTurnEntry?.name}
-        currentTurnEntry={currentTurnEntry}
-        currentTurnEntity={currentTurnEntity}
-        controlledCharacter={controlledCharacter}
-        combatOver={combatOver}
-        isPlayerTurn={canActThisTurn && !combatSyncBlocked && !runtime.attackNeedsRecovery && !runtime.spellNeedsRecovery && !runtime.maneuverNeedsRecovery && !returnNeedsRecovery}
-        isProcessing={isProcessing}
-        syncBlocked={combatSyncBlocked}
-        room={room}
-        controllerName={currentTurnControllerName}
-        turnState={turnState}
-        skillBar={skillBar}
-        selectedTarget={selectedTarget}
-        selectedTargetEntity={selectedTargetEntity}
-        prediction={prediction}
-        moveMode={moveMode}
-        helpMode={helpMode}
-        isRanged={isRanged}
-        selectedWeaponName={selectedWeaponName}
-        nextTurnName={nextTurnName}
-        nextTurnTone={nextTurnTone}
-        showThreat={showThreat}
-        onToggleThreat={() => setShowThreat(v => !v)}
-      />
+      <div className="combat-v2-top-island">
+        <TurnBanner
+          roundNumber={combat?.round_number || 1}
+          currentTurnName={currentTurnEntry?.name}
+          currentTurnEntry={currentTurnEntry}
+          currentTurnEntity={currentTurnEntity}
+          controlledCharacter={controlledCharacter}
+          combatOver={combatOver}
+          isPlayerTurn={canActThisTurn && !combatSyncBlocked && !runtime.attackNeedsRecovery && !runtime.spellNeedsRecovery && !runtime.maneuverNeedsRecovery && !returnNeedsRecovery}
+          isProcessing={isProcessing}
+          syncBlocked={combatSyncBlocked}
+          room={room}
+          controllerName={currentTurnControllerName}
+          turnState={turnState}
+          skillBar={skillBar}
+          selectedTarget={selectedTarget}
+          selectedTargetEntity={selectedTargetEntity}
+          prediction={prediction}
+          moveMode={moveMode}
+          helpMode={helpMode}
+          isRanged={isRanged}
+          selectedWeaponName={selectedWeaponName}
+          nextTurnName={nextTurnName}
+          nextTurnTone={nextTurnTone}
+          showThreat={showThreat}
+          onToggleThreat={() => setShowThreat(v => !v)}
+        />
 
-      <InitiativeRibbon
-        tokenLabels={tokenLabels}
-        selectedTarget={selectedTarget}
-        initiativeChips={initiativeChips}
-        onSelectTarget={setSelectedTarget}
-      />
+        <InitiativeRibbon
+          tokenLabels={tokenLabels}
+          selectedTarget={selectedTarget}
+          initiativeChips={initiativeChips}
+          onSelectTarget={setSelectedTarget}
+        />
+      </div>
       <FeatherFallDescents descents={combat?.feather_fall_descents} />
       <nav className="combat-mobile-shortcuts" aria-label="战斗快捷操作">
         <button type="button" className={moveMode ? 'active' : ''}
@@ -567,9 +594,6 @@ export default function Combat() {
         <a href="#combat-command-hud">选择行动</a>
         <a href="#combat-battlefield">查看战场</a>
       </nav>
-      <ReadyAttackControl key={playerId || myCharacterId} actor={controlledCharacter} isRanged={isRanged}
-        ready={turnState?.ready_action} combat={combat} actorId={playerId} selectedTarget={selectedTarget}
-        disabled={readyDisabled} onReady={actions.handleReadyAttack} onReadyMove={chooseReadyMove} />
 
       <CombatStage
         feedback={feedback}
@@ -640,6 +664,7 @@ export default function Combat() {
         prediction={prediction}
         logs={logs}
         logsEndRef={logsEndRef}
+        logFloatingOpen={logFloatingOpen}
         playerSpellSlots={playerSpellSlots}
         controlledCharacter={controlledCharacter}
         isProcessing={isProcessing}

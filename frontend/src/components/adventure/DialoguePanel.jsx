@@ -35,6 +35,8 @@ export default function DialoguePanel({
   actionBlockedReason = '',
   people = [],
   companions = [],
+  activeSpeakerKey = '',
+  onFocusSpeaker = null,
 }) {
   // Preserve chronological entries, while keeping the current scene beside its decisions.
   const latestNarration = logs.findLastIndex(entry => entry.role === 'dm')
@@ -66,11 +68,26 @@ export default function DialoguePanel({
       </>)}
 
       {dialogueMode === 'chat' && (
-        <DialogueLogList logs={recentLogs} logsEndRef={logsEndRef} />
+        <DialogueLogList
+          logs={recentLogs}
+          logsEndRef={logsEndRef}
+          people={people}
+          partyCharacters={companions}
+          activeSpeakerKey={activeSpeakerKey}
+          onFocusSpeaker={onFocusSpeaker}
+        />
       )}
       {earlierLogs.length > 0 && <details className="adventure-narrative-history">
         <summary>回看此前记录（{earlierLogs.length} 条）</summary>
-        <div className="adventure-history-entries"><DialogueLogList logs={earlierLogs} /></div>
+        <div className="adventure-history-entries">
+          <DialogueLogList
+            logs={earlierLogs}
+            people={people}
+            partyCharacters={companions}
+            activeSpeakerKey={activeSpeakerKey}
+            onFocusSpeaker={onFocusSpeaker}
+          />
+        </div>
       </details>}
       </section>
 

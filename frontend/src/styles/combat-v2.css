@@ -1,0 +1,431 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   COMBAT UI 2.0 — 100dvh 零滚动全屏浮岛战术棋盘 + 器物徽章
+   遵守排版策略：零负 letter-spacing、零视口单位 font-size
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.tactical-skill-svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+  margin: 0 auto;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.72));
+}
+
+.hud-avatar.big {
+  position: relative;
+}
+
+.hud-ac-shield {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 24px;
+  height: 27px;
+  clip-path: polygon(50% 0%, 100% 18%, 100% 64%, 50% 100%, 0% 64%, 0% 18%);
+  background: linear-gradient(180deg, #222b3e 0%, #101522 100%);
+  border: 1px solid rgba(214, 182, 111, 0.72);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display, serif);
+  font-size: 11px;
+  font-weight: 700;
+  color: #f2d99b;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.75);
+}
+
+.target-head-identity {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.target-head-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.target-head-sub {
+  font-size: 11px;
+  color: #d9a0a4;
+}
+
+.target-ac-shield {
+  flex-shrink: 0;
+  width: 40px;
+  height: 46px;
+  clip-path: polygon(50% 0%, 100% 18%, 100% 64%, 50% 100%, 0% 64%, 0% 18%);
+  background: linear-gradient(180deg, rgba(36, 44, 62, 0.96), rgba(15, 19, 29, 0.98));
+  border: 1px solid rgba(214, 182, 111, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.target-ac-shield small {
+  font-size: 9px;
+  line-height: 1;
+  color: var(--gold, #d6b66f);
+}
+
+.target-ac-shield b {
+  font-family: var(--font-display, serif);
+  font-size: 15px;
+  line-height: 1.1;
+  color: #f8f2e6;
+}
+
+.combat-v2-utility-cluster {
+  display: none;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   桌面端 (>= 960px)：严格锁定 100dvh 零纵向滚动全屏浮岛布局
+   注意：绝不在 .combat-hud 上使用 transform 或 backdrop-filter，
+   以确保内部 fixed 战报岛相对视口定位，且上方悬浮行动预览气泡永不被裁切！
+   ═══════════════════════════════════════════════════════════════════════════ */
+@media (min-width: 960px) {
+  .combat-page-shell.combat-v2-shell,
+  .combat-page-shell.combat-v2-shell:has(.combat-action-preview) {
+    position: relative;
+    height: 100dvh;
+    min-height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 50% 42%, rgba(42, 64, 88, 0.22) 0%, transparent 64%),
+      linear-gradient(180deg, #06080d 0%, #0b1019 54%, #07090f 100%);
+  }
+
+  /* ── 浮岛 1：顶部居中紧凑先攻胶囊岛 ── */
+  .combat-v2-shell .combat-v2-top-island {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    max-width: min(640px, calc(100vw - 600px));
+    pointer-events: none;
+  }
+
+  .combat-v2-shell .combat-v2-top-island > * {
+    pointer-events: auto;
+  }
+
+  .combat-v2-shell .turn-banner {
+    padding: 5px 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(214, 182, 111, 0.34);
+    background: rgba(11, 15, 24, 0.9);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+  }
+
+  .combat-v2-shell .turn-coach,
+  .combat-v2-shell .turn-action-coach {
+    display: none;
+  }
+
+  .combat-v2-shell .init-ribbon {
+    padding: 4px 10px;
+    border-radius: 14px;
+    border: 1px solid rgba(214, 182, 111, 0.28);
+    background: rgba(11, 15, 24, 0.88);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.68);
+  }
+
+  .combat-v2-shell .init-ribbon .unit-chip {
+    min-height: 50px;
+    padding: 4px 7px;
+  }
+
+  /* ── 浮岛 2：右上角微型工具胶囊簇 + 桌台战术抽屉 ── */
+  .combat-v2-shell .combat-v2-utility-cluster {
+    position: absolute;
+    top: 12px;
+    right: 18px;
+    z-index: 42;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .combat-v2-pill {
+    height: 34px;
+    padding: 0 13px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #dfd6c3;
+    background: rgba(12, 16, 25, 0.9);
+    border: 1px solid rgba(214, 182, 111, 0.26);
+    transition: all 0.16s ease;
+  }
+
+  .combat-v2-pill:hover,
+  .combat-v2-pill.active {
+    color: #f2d99b;
+    border-color: rgba(214, 182, 111, 0.68);
+    background: rgba(26, 33, 48, 0.96);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+  }
+
+  .combat-v2-shell .combat-v2-table-popover {
+    position: absolute;
+    top: 54px;
+    right: 18px;
+    z-index: 48;
+    width: min(440px, calc(100vw - 36px));
+    max-height: calc(100dvh - 230px);
+    overflow-y: auto;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: rgba(12, 16, 25, 0.97);
+    border: 1px solid rgba(214, 182, 111, 0.38);
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.88);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .combat-v2-shell .combat-v2-table-popover[data-open="false"] {
+    display: none;
+  }
+
+  /* ── 全屏底层战术棋盘舞台 ── */
+  .combat-v2-shell .combat-stage.token-stage {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    padding: 124px 308px 182px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  /* 精准匹配战场视野工具条：缩成左上紧凑小胶囊，绝不横跨全屏压住右侧 TargetCard */
+  .combat-v2-shell .combat-stage.token-stage .battlefield-toolbar[aria-label="战场视野"] {
+    position: absolute;
+    top: 12px;
+    left: 18px;
+    z-index: 36;
+    width: max-content;
+    max-width: 356px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(12, 16, 25, 0.9);
+    border: 1px solid rgba(214, 182, 111, 0.24);
+    gap: 4px;
+  }
+
+  .combat-v2-shell .combat-stage.token-stage .battlefield-toolbar[aria-label="战场视野"] button {
+    min-height: 26px;
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+
+  .combat-v2-shell .combat-stage.token-stage .battlefield-view-more summary {
+    min-height: 26px;
+    padding: 3px 6px;
+    font-size: 11px;
+  }
+
+  .combat-v2-shell .combat-stage.token-stage .tactical-context-panel {
+    position: absolute;
+    top: 82px;
+    left: 18px;
+    z-index: 24;
+    width: 276px;
+    padding: 3px 10px;
+    border-radius: 10px;
+    background: rgba(11, 15, 24, 0.84);
+    border: 1px solid rgba(214, 182, 111, 0.18);
+  }
+
+  .combat-v2-shell .combat-stage.token-stage .tactical-details-disclosure summary {
+    min-height: 30px;
+    padding: 4px 0;
+    font-size: 12px;
+  }
+
+  .combat-v2-shell .combat-stage .battlefield-legend {
+    display: none;
+  }
+
+  .combat-v2-shell .combat-stage .iso-battlefield {
+    max-height: calc(100dvh - 310px);
+    max-width: 100%;
+    margin: 0 auto;
+    padding: 6px;
+  }
+
+  /* ── 浮岛 3：右上角目标徽章卡（高度严格停在底部热键坞上方 14px，零重叠） ── */
+  .combat-v2-shell .combat-stage.token-stage .target-card-wrap {
+    position: absolute;
+    top: 56px;
+    right: 18px;
+    z-index: 28;
+    width: 276px;
+    max-height: calc(100dvh - 242px);
+    overflow-y: auto;
+  }
+
+  /* ── 左上角可开关半透明战报浮窗岛（相对视口固定在左上 y=126px，永不遮挡底部热键坞！） ── */
+  .combat-v2-shell .combat-log-panel {
+    position: fixed;
+    top: 126px;
+    left: 18px;
+    z-index: 28;
+    width: 276px;
+    max-height: calc(100dvh - 310px);
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: rgba(10, 14, 22, 0.88);
+    border: 1px solid rgba(214, 182, 111, 0.24);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.72);
+    overflow-y: auto;
+  }
+
+  .combat-v2-shell .combat-log-panel[data-floating-open="false"] {
+    display: none;
+  }
+
+  /* ── 浮岛 4：底部居中雕塑化热键坞（无 transform / 无 backdrop-filter / overflow: visible！） ── */
+  .combat-v2-shell .combat-hud {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 10px;
+    margin: 0 auto;
+    transform: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    z-index: 35;
+    width: min(1160px, calc(100vw - 32px));
+    max-height: 162px;
+    padding: 10px 16px;
+    border-radius: 18px;
+    border: 1px solid rgba(214, 182, 111, 0.36);
+    background: linear-gradient(180deg, rgba(15, 20, 31, 0.97) 0%, rgba(9, 12, 19, 0.99) 100%);
+    box-shadow:
+      0 22px 52px rgba(0, 0, 0, 0.88),
+      inset 0 1px 0 rgba(242, 217, 155, 0.14);
+    grid-template-columns: 205px minmax(360px, 1fr) 248px;
+    align-items: center;
+    gap: 14px;
+    overflow: visible !important;
+  }
+
+  .combat-v2-shell .combat-hud-center,
+  .combat-v2-shell .combat-skill-panel {
+    position: relative;
+    overflow: visible !important;
+    gap: 5px;
+  }
+
+  .combat-v2-shell .combat-intent-summary {
+    padding: 3px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .combat-v2-shell .combat-intent-target,
+  .combat-v2-shell .combat-intent-rules,
+  .combat-v2-shell .skill-blocker-summary {
+    display: none;
+  }
+
+  .combat-v2-shell .skill-bar {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    justify-content: flex-start;
+    gap: 7px;
+    padding: 5px 8px;
+  }
+
+  .combat-v2-shell .slot-key {
+    flex: 0 0 66px;
+    width: 66px;
+    min-height: 68px;
+    padding: 6px 4px 4px;
+    border-radius: 11px;
+  }
+
+  .combat-v2-shell .slot-key .skill-visible-name {
+    font-size: 11px;
+    line-height: 1.2;
+  }
+
+  /* 选中技能时，行动预览作为完整无裁切的战术浮窗出现在热键栏正上方 */
+  .combat-v2-shell .combat-action-preview[data-has-selection="false"] {
+    display: none;
+  }
+
+  .combat-v2-shell .combat-action-preview[data-has-selection="true"] {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 10px);
+    z-index: 60;
+    max-height: min(440px, calc(100dvh - 190px));
+    overflow-y: auto;
+    padding: 11px 16px;
+    font-size: 13px;
+    line-height: 1.5;
+    border-radius: 14px;
+    background: linear-gradient(160deg, rgba(20, 26, 39, 0.98), rgba(11, 14, 22, 0.99));
+    border: 1px solid rgba(214, 182, 111, 0.52);
+    box-shadow: 0 24px 58px rgba(0, 0, 0, 0.92), 0 0 28px rgba(214, 182, 111, 0.18);
+  }
+
+  .combat-v2-shell .combat-action-preview[data-has-selection="true"] p {
+    margin: 4px 0;
+  }
+
+  .combat-v2-shell .combat-action-preview[data-has-selection="true"] .combat-action-stats {
+    gap: 4px 14px;
+    margin: 6px 0;
+    font-size: 12px;
+  }
+
+  .combat-v2-shell .combat-action-preview[data-has-selection="true"] .combat-action-stats div {
+    padding-bottom: 3px;
+  }
+
+  .combat-v2-shell .combat-action-preview[data-has-selection="true"] button {
+    min-height: 36px;
+    padding: 6px 14px;
+  }
+
+  /* 右侧槽位：把“结束回合”主控组置顶（order: -1），确保一屏立即可见可点！ */
+  .combat-v2-shell .combat-hud-right {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 140px;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+
+  .combat-v2-shell .combat-hud-right .combat-turn-controls {
+    order: -1;
+  }
+
+  .combat-v2-shell .combat-quick-inventory,
+  .combat-v2-shell .combat-spell-slot-panel {
+    padding: 4px 8px;
+  }
+}

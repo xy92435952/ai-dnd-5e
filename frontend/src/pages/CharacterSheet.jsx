@@ -53,6 +53,7 @@ import {
   getMagicInitiateSelectionFailure,
   normalizeFeatAbility,
 } from '../utils/characterCreate'
+import '../styles/character-folio-v2.css'
 
 // ── 常量 ──────────────────────────────────────────────────
 const ABILITY_LABELS = {
@@ -440,13 +441,15 @@ export default function CharacterSheet() {
       </header>
 
       {/* Main content */}
-      <div className="character-sheet-content">
+      <div className="character-sheet-content character-folio-v2-content">
         {error && (
           <p className="character-sheet-inline-error" role="alert">{error}</p>
         )}
 
-        {/* ── Identity Section ── */}
-        <section className="panel-ornate character-sheet-identity-card" aria-label="角色身份">
+        <div className="character-folio-layout">
+          <aside className="character-folio-left-col">
+            {/* ── Identity Section ── */}
+            <section className="panel-ornate character-sheet-identity-card" aria-label="角色身份">
           <div className="character-sheet-identity-row">
             {portraitAsset(char) ? <CharacterPortrait entity={char} className="appearance-sheet-portrait" /> : <EntityMedallion entity={char} size="xl" />}
             <div className="character-sheet-identity-body">
@@ -534,7 +537,9 @@ export default function CharacterSheet() {
             })}
           </div>
         </section>
+          </aside>
 
+          <div className="character-folio-right-col">
         <div className="character-sheet-two-column-grid">
           {/* ── Saving Throws ── */}
           <section className="panel character-sheet-check-panel" aria-label="豁免检定">
@@ -867,6 +872,8 @@ export default function CharacterSheet() {
             </div>
           </section>
         )}
+          </div>
+        </div>
 
         {/* Bottom spacer */}
         <div className="character-sheet-bottom-spacer" aria-hidden="true" />

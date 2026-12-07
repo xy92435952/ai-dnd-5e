@@ -34,9 +34,18 @@ export default function TargetCard({
       <section className="target-card" aria-label={`当前目标 ${entity.name}`}>
         <div className="target-head">
           <EntityMedallion entity={entity} size="sm" lifeState={getCombatLifeState(entity)} />
-          <span className="name">{entity.name}</span>
-          {tokenLabel && <span className="token-code" data-side={entity.is_enemy ? 'enemy' : 'ally'}>{tokenLabel}</span>}
-          <span className="tag">{targetRoleLabel}</span>
+          <div className="target-head-identity">
+            <div className="target-head-title-row">
+              <span className="name">{entity.name}</span>
+              {tokenLabel && <span className="token-code" data-side={entity.is_enemy ? 'enemy' : 'ally'}>{tokenLabel}</span>}
+              <span className="tag">{targetRoleLabel}</span>
+            </div>
+            <span className="target-head-sub">HP {entity.hp_current}/{entity.hp_max}</span>
+          </div>
+          <div className="target-ac-shield" aria-hidden="true" title={`护甲等级 ${entity.ac}`}>
+            <small>AC</small>
+            <b>{entity.ac}</b>
+          </div>
         </div>
         <div className="target-summary-strip" role="list" aria-label={`目标摘要 ${entity.name}`}>
           {badges.map(badge => (

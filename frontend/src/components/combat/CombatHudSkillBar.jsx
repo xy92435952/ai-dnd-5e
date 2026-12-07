@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react'
 import SpellPointPicker from './SpellPointPicker'
+import TacticalSkillIcon from '../TacticalSkillIcon'
 import { SKILL_INFO } from '../../data/combat'
 import { buildCombatPreviewRows, getSkillUnavailableReason, skillRequiresTarget } from '../../utils/combat'
 import { buildCombatRuleTags } from '../../utils/combatRuleTags'
@@ -141,7 +142,7 @@ export default function CombatHudSkillBar({
               aria-label={skillButtonLabel(s, unavailableReason)}
             >
               <span className="hot">{s.key}</span>
-              <span className="glyph">{s.glyph}</span>
+              <span className="glyph"><TacticalSkillIcon skillKey={s.k} kind={s.kind} /></span>
               <span className="skill-visible-name">{s.label || '技能'}</span>
               {s.cost && <span className="cost">{String(s.cost).split('·')[0]}</span>}
 
@@ -150,7 +151,7 @@ export default function CombatHudSkillBar({
           )
         })}
       </div>
-      <section className="combat-action-preview" id="combat-action-preview" aria-label="行动预览">
+      <section className="combat-action-preview" id="combat-action-preview" aria-label="行动预览" data-has-selection={chosen ? 'true' : 'false'}>
         {chosen ? <>
           <div className="combat-action-preview-head"><strong>{chosen.skill.label}</strong><span>{SKILL_KIND_LABELS[chosen.skill.kind] || '行动'} · {chosen.skill.cost || '以规则结算为准'}</span></div>
           <p>{chosen.skill.desc || chosen.info.desc || chosen.skill.reason || '继续后按该行动的规则选择并结算。'}</p>

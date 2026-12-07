@@ -1,6 +1,13 @@
 import LogLine from './LogLine'
 
-export default function DialogueLogList({ logs, logsEndRef }) {
+export default function DialogueLogList({
+  logs,
+  logsEndRef,
+  people = [],
+  partyCharacters = [],
+  activeSpeakerKey = '',
+  onFocusSpeaker = null,
+}) {
   return (
     <div
       className="dialogue-log-list"
@@ -9,7 +16,16 @@ export default function DialogueLogList({ logs, logsEndRef }) {
       aria-live="polite"
     >
       <div className="dialogue-log-items" role="list" aria-label="对话记录">
-        {logs.map(l => <LogLine key={l.id} entry={l} />)}
+        {logs.map(l => (
+          <LogLine
+            key={l.id}
+            entry={l}
+            people={people}
+            partyCharacters={partyCharacters}
+            activeSpeakerKey={activeSpeakerKey}
+            onFocusSpeaker={onFocusSpeaker}
+          />
+        ))}
       </div>
       <div ref={logsEndRef} className="dialogue-log-end" aria-hidden="true" />
     </div>

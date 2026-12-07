@@ -176,7 +176,7 @@
   left: 50%;
   z-index: 10000;
   transform: translate(-50%, -60%);
-  pointer-events: auto;
+  pointer-events: none;
 }
 .dice-roller-persistent canvas {
   width: 100% !important;

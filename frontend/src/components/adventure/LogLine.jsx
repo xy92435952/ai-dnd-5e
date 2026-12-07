@@ -8,6 +8,7 @@
 import { extractNarrative } from '../../utils/dialogue'
 import { renderLightMarkdown } from '../../utils/markdown'
 import { presentAdventureLog } from '../../utils/adventureLogPresentation'
+import { detectLogSpeaker } from '../../utils/adventureSpeakerFocus'
 
 function visibilityLabel(visibility) {
   const scope = visibility?.scope
@@ -26,21 +27,46 @@ function VisibilityBadge({ visibility }) {
   )
 }
 
-function LogShell({ role, entryRole, children }) {
+function LogShell({ role, entryRole, speakerTone, speakerFocused, onFocusSpeaker, children }) {
   return (
-    <div className={`dialogue-log-item ${role}`} role="listitem" aria-label={`日志 ${entryRole}`}>
+    <div
+      className={`dialogue-log-item ${role}${speakerFocused ? ' v2-speaker-focused' : ''}`}
+      data-speaker-tone={speakerTone || undefined}
+      role="listitem"
+      aria-label={`日志 ${entryRole}`}
+      onClick={onFocusSpeaker || undefined}
+    >
       {children}
     </div>
   )
 }
 
-export default function LogLine({ entry }) {
+export default function LogLine({
+  entry,
+  people = [],
+  partyCharacters = [],
+  activeSpeakerKey = '',
+  onFocusSpeaker = null,
+}) {
   const role = entry.role
   const txt = presentAdventureLog(extractNarrative(entry.content), role)
+  const detectedSpeaker = (people.length > 0 || partyCharacters.length > 0 || role === 'dm' || role === 'companion')
+    ? detectLogSpeaker({ entry, people, partyCharacters })
+    : null
+  const speakerFocused = Boolean(detectedSpeaker && activeSpeakerKey && detectedSpeaker.key === activeSpeakerKey)
+  const handleSelectSpeaker = detectedSpeaker && onFocusSpeaker
+    ? () => onFocusSpeaker(detectedSpeaker.key)
+    : null
 
   if (role === 'dm') {
     return (
-      <LogShell role="dm" entryRole="DM">
+      <LogShell
+        role="dm"
+        entryRole="DM"
+        speakerTone={detectedSpeaker?.tone}
+        speakerFocused={speakerFocused}
+        onFocusSpeaker={handleSelectSpeaker}
+      >
         <p className="dialogue-log-line dialogue-log-line-dm">
           <VisibilityBadge visibility={entry.visibility} />
           {renderLightMarkdown(txt, 'var(--amber)')}
@@ -58,7 +84,13 @@ export default function LogLine({ entry }) {
   if (role === 'companion') {
     const speaker = entry.speaker || entry.companion_speaker || '队友'
     return (
-      <LogShell role="companion" entryRole={`队友 ${speaker}`}>
+      <LogShell
+        role="companion"
+        entryRole={`队友 ${speaker}`}
+        speakerTone={detectedSpeaker?.tone || 'ally'}
+        speakerFocused={speakerFocused}
+        onFocusSpeaker={handleSelectSpeaker}
+      >
         <p className="dialogue-log-line dialogue-log-line-companion">❖ {speaker}：{renderLightMarkdown(txt, '#a8f0c0')}</p>
       </LogShell>
     )

@@ -2,12 +2,12 @@ import React from 'react'
 import CombatLogEntry from './CombatLogEntry'
 import { buildCombatLogView } from '../../utils/combatLog'
 
-export default function CombatHudCombatLog({ logs, logsEndRef }) {
+export default function CombatHudCombatLog({ logs, logsEndRef, floatingOpen = true }) {
   const visibleLogs = logs.slice(-8)
   const summary = buildCombatLogSummary(visibleLogs)
 
   return (
-    <section className="combat-log-panel" aria-label="战斗日志">
+    <section className="combat-log-panel" aria-label="战斗日志" data-floating-open={floatingOpen ? 'true' : 'false'}>
       {summary && (
         <div key={summary.key} className={`combat-log-summary ${summary.tone}`} role="status" aria-live="polite" aria-label="最近战报摘要">
           <span className="combat-log-summary-kicker">最近</span>

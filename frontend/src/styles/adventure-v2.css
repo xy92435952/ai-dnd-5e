@@ -1,0 +1,523 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   ADVENTURE UI 2.0 — 《极乐迪斯科》式左景动态立绘四重强光晕 + 右侧去框化文学长卷
+   遵守排版策略：零负 letter-spacing、零视口单位 font-size
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@keyframes v2AuraBreathe {
+  0%, 100% { opacity: 0.84; transform: translate(-50%, -50%) scale(0.97); }
+  50% { opacity: 1; transform: translate(-50%, -50%) scale(1.06); }
+}
+
+@keyframes v2FramePulse {
+  0%, 100% {
+    box-shadow:
+      0 24px 60px rgba(0, 0, 0, 0.88),
+      0 0 0 1px var(--v2-aura-solid),
+      0 0 24px var(--v2-aura-strong),
+      0 0 64px var(--v2-aura-soft),
+      inset 0 0 32px var(--v2-aura-inner);
+  }
+  50% {
+    box-shadow:
+      0 24px 60px rgba(0, 0, 0, 0.88),
+      0 0 0 1.5px var(--v2-aura-solid),
+      0 0 34px var(--v2-aura-strong),
+      0 0 88px var(--v2-aura-strong),
+      inset 0 0 44px var(--v2-aura-inner);
+  }
+}
+
+.v2-speaker-stage-shell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 12px 6px;
+  position: relative;
+  z-index: 6;
+}
+
+.v2-speaker-portrait-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  --v2-aura-solid: #f5ce74;
+  --v2-aura-strong: rgba(245, 200, 92, 0.64);
+  --v2-aura-soft: rgba(245, 190, 76, 0.38);
+  --v2-aura-inner: rgba(245, 200, 92, 0.34);
+  --v2-aura-badge-bg: linear-gradient(180deg, #3b2c12, #211809);
+}
+
+.v2-speaker-portrait-stage[data-tone="ally"] {
+  --v2-aura-solid: #5ce6f7;
+  --v2-aura-strong: rgba(72, 224, 248, 0.70);
+  --v2-aura-soft: rgba(56, 198, 238, 0.42);
+  --v2-aura-inner: rgba(72, 224, 248, 0.36);
+  --v2-aura-badge-bg: linear-gradient(180deg, #103342, #091d28);
+}
+
+.v2-speaker-portrait-stage[data-tone="hostile"] {
+  --v2-aura-solid: #ff5c66;
+  --v2-aura-strong: rgba(244, 68, 80, 0.78);
+  --v2-aura-soft: rgba(225, 48, 62, 0.48);
+  --v2-aura-inner: rgba(244, 68, 80, 0.42);
+  --v2-aura-badge-bg: linear-gradient(180deg, #471319, #26090d);
+}
+
+.v2-speaker-portrait-stage::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 390px;
+  height: 430px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, var(--v2-aura-strong) 0%, var(--v2-aura-soft) 38%, transparent 72%);
+  filter: blur(18px);
+  z-index: -1;
+  pointer-events: none;
+  animation: v2AuraBreathe 3.4s ease-in-out infinite;
+}
+
+.v2-speaker-stance-crown {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9;
+  padding: 2px 13px;
+  border-radius: 999px;
+  background: var(--v2-aura-badge-bg);
+  border: 1.5px solid var(--v2-aura-solid);
+  color: var(--v2-aura-solid);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  box-shadow: 0 0 18px var(--v2-aura-strong), 0 4px 10px rgba(0, 0, 0, 0.75);
+}
+
+/* 解除圆形头像裁剪的 scale(1.8)，展现完整油画半身立绘 */
+.v2-speaker-frame {
+  position: relative;
+  width: 242px;
+  height: 312px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #0d1018;
+  border: 2px solid var(--v2-aura-solid);
+  animation: v2FramePulse 3.4s ease-in-out infinite;
+}
+
+.v2-speaker-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  box-shadow: inset 0 0 36px var(--v2-aura-inner), inset 0 0 12px var(--v2-aura-strong);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.v2-speaker-frame .character-portrait,
+.v2-speaker-portrait-img {
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 0 !important;
+  border: none !important;
+}
+
+.v2-speaker-frame .character-portrait img {
+  transform: none !important;
+  object-position: center top !important;
+}
+
+.v2-speaker-nameplate {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  padding: 32px 14px 11px;
+  background: linear-gradient(180deg, transparent 0%, rgba(8, 10, 16, 0.9) 55%, rgba(8, 10, 16, 0.98) 100%);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.v2-speaker-name-group strong {
+  display: block;
+  font-family: var(--font-body, 'Noto Serif SC', serif);
+  font-size: 17px;
+  color: #f4eee1;
+}
+
+.v2-speaker-name-group span {
+  display: block;
+  font-size: 11px;
+  color: var(--v2-aura-solid);
+  margin-top: 2px;
+}
+
+.v2-speaker-attitude {
+  font-style: normal;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--v2-aura-solid);
+  background: var(--v2-aura-badge-bg);
+  border: 1px solid var(--v2-aura-solid);
+  box-shadow: 0 0 12px var(--v2-aura-soft);
+  white-space: nowrap;
+}
+
+.v2-stage-focus-switcher {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(9, 12, 19, 0.86);
+  border: 1px solid rgba(214, 182, 111, 0.22);
+}
+
+.v2-focus-pill {
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: #9aa3b5;
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.v2-focus-pill:hover {
+  color: #f4eee1;
+}
+
+.v2-focus-pill.active {
+  color: #f5ce74;
+  background: rgba(245, 200, 92, 0.16);
+  border-color: rgba(245, 200, 92, 0.48);
+}
+
+.v2-focus-pill[data-tone="ally"].active {
+  color: #5ce6f7;
+  background: rgba(72, 224, 248, 0.16);
+  border-color: rgba(72, 224, 248, 0.52);
+}
+
+.v2-focus-pill[data-tone="hostile"].active {
+  color: #ff5c66;
+  background: rgba(244, 68, 80, 0.18);
+  border-color: rgba(244, 68, 80, 0.56);
+}
+
+/* 右侧当前发言段落同步亮起同色左缘光柱与渐变底纹 */
+.dialogue-log-item[data-speaker-tone] {
+  cursor: pointer;
+  border-left: 3px solid rgba(214, 182, 111, 0.36);
+  border-radius: 0 10px 10px 0;
+  padding: 10px 14px 10px 16px;
+  transition: all 0.22s ease;
+}
+
+.dialogue-log-item[data-speaker-tone="ally"] {
+  border-left-color: rgba(92, 230, 247, 0.42);
+}
+
+.dialogue-log-item[data-speaker-tone="hostile"] {
+  border-left-color: rgba(255, 92, 102, 0.46);
+}
+
+.dialogue-log-item.v2-speaker-focused {
+  border-left-color: #f5ce74;
+  background: linear-gradient(90deg, rgba(245, 200, 92, 0.16) 0%, rgba(245, 200, 92, 0.03) 75%, transparent 100%) !important;
+  box-shadow: -6px 0 20px -4px rgba(245, 200, 92, 0.55);
+}
+
+.dialogue-log-item[data-speaker-tone="ally"].v2-speaker-focused {
+  border-left-color: #5ce6f7;
+  background: linear-gradient(90deg, rgba(72, 224, 248, 0.17) 0%, rgba(72, 224, 248, 0.03) 75%, transparent 100%) !important;
+  box-shadow: -6px 0 22px -4px rgba(72, 224, 248, 0.62);
+}
+
+.dialogue-log-item[data-speaker-tone="hostile"].v2-speaker-focused {
+  border-left-color: #ff5c66;
+  background: linear-gradient(90deg, rgba(244, 68, 80, 0.20) 0%, rgba(244, 68, 80, 0.04) 75%, transparent 100%) !important;
+  box-shadow: -6px 0 24px -4px rgba(244, 68, 80, 0.70);
+}
+
+/* 全面消除剧场演出气泡的旧暖棕底与合成中文斜体 */
+.stage-bubble,
+.stage-bubble .text,
+.dialogue-stage-player,
+.dialogue-stage-player p {
+  font-style: normal !important;
+}
+
+.adventure-v2-right-scroll .stage-bubble {
+  background: rgba(14, 18, 28, 0.78) !important;
+  border: 1px solid rgba(214, 182, 111, 0.28) !important;
+  border-left: 3px solid #f5ce74 !important;
+  border-radius: 12px !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55) !important;
+}
+
+.adventure-v2-right-scroll .dialogue-speaker-portrait {
+  display: none;
+}
+
+.adventure-v2-scroll-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0 10px;
+  border-bottom: 1px solid rgba(214, 182, 111, 0.18);
+}
+
+.adventure-v2-scroll-ornament {
+  font-family: var(--font-display, serif);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: var(--gold, #d6b66f);
+}
+
+.adventure-v2-drawer-btn {
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: #dfd6c3;
+  background: rgba(15, 19, 29, 0.82);
+  border: 1px solid rgba(214, 182, 111, 0.28);
+  cursor: pointer;
+}
+
+.adventure-v2-drawer-btn.active,
+.adventure-v2-drawer-btn:hover {
+  color: #f2d99b;
+  border-color: rgba(214, 182, 111, 0.68);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   宽屏桌面端 (>= 1024px)：严格 100dvh 45% / 55% 左景右卷双栏剧场
+   ═══════════════════════════════════════════════════════════════════════════ */
+@media (min-width: 1024px) {
+  .adventure-page:has(.adventure-v2-theatre) {
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .adventure-main-stack.adventure-v2-theatre {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: 45% 55%;
+    grid-template-rows: minmax(0, 1fr);
+    gap: 0;
+    overflow: hidden;
+  }
+
+  /* ── 左屏 45%：全幅场景画 + 四重光晕立绘 + 地点铭牌 + 紧凑底部单行工具坞（100% 落入 800px 内！） ── */
+  .adventure-v2-left-stage {
+    position: relative;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    border-right: 1px solid rgba(214, 182, 111, 0.18);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 12px 20px 12px;
+    background: #07090f;
+  }
+
+  .adventure-v2-left-stage .adventure-situation {
+    position: static;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    z-index: 5;
+    order: 2;
+    margin-top: auto;
+    padding-bottom: 6px;
+  }
+
+  .adventure-v2-left-stage .adventure-scene-art {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    z-index: 0 !important;
+    border-radius: 0 !important;
+  }
+
+  .adventure-v2-left-stage .adventure-scene-art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: filter 0.55s ease, transform 0.65s ease;
+  }
+
+  .adventure-v2-theatre[data-has-speaker="true"] .adventure-v2-left-stage .adventure-scene-art img {
+    filter: blur(5px) brightness(0.42) saturate(0.84);
+    transform: scale(1.06);
+  }
+
+  .adventure-v2-left-stage .adventure-situation-main {
+    position: relative;
+    z-index: 5;
+    max-width: 95%;
+    text-shadow: 0 3px 18px rgba(0, 0, 0, 0.92);
+  }
+
+  .adventure-v2-left-stage .adventure-situation-main h1 {
+    font-size: 22px;
+    margin: 1px 0;
+  }
+
+  .adventure-v2-left-stage .adventure-situation-main p {
+    font-size: 12.5px;
+    margin: 0;
+  }
+
+  .adventure-v2-left-stage .adventure-actor-summary {
+    display: none;
+  }
+
+  .adventure-v2-left-stage .v2-speaker-stage-shell {
+    order: 1;
+    margin: auto 0;
+    padding: 6px 0 2px;
+  }
+
+  /* 压缩底部 HUD 为单行紧凑工具条（小队徽章 + Map/Loot/Journal 同行排布，绝不溢出 y > 800） */
+  .adventure-v2-left-stage .adventure-bottom-hud {
+    position: relative;
+    z-index: 6;
+    order: 3;
+    margin: 0;
+    padding: 6px 10px;
+    border-radius: 12px;
+    background: rgba(10, 13, 20, 0.86);
+    border: 1px solid rgba(214, 182, 111, 0.22);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .adventure-v2-left-stage .adventure-bottom-hud .adventure-quest-hud {
+    display: none;
+  }
+
+  .adventure-v2-left-stage .adventure-bottom-hud .party-hud {
+    padding: 0;
+    margin: 0;
+    background: transparent;
+    border: none;
+    gap: 6px;
+  }
+
+  .adventure-v2-left-stage .adventure-bottom-hud .party-slot {
+    padding: 4px 8px;
+    min-height: 0;
+  }
+
+  /* ── 右屏 55%：强制单列纵向流淌书页（覆盖旧 adventure-decision.css 的左右双列挤压！） ── */
+  .adventure-v2-right-scroll {
+    height: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 18px 44px 36px;
+    background: radial-gradient(ellipse at 50% 0%, rgba(26, 32, 48, 0.34), #080a10 72%);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .adventure-v2-right-scroll > * {
+    width: 100%;
+    max-width: 660px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .adventure-v2-table-drawer[data-open="false"] {
+    display: none;
+  }
+
+  .adventure-v2-table-drawer[data-open="true"] {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: rgba(13, 17, 26, 0.92);
+    border: 1px solid rgba(214, 182, 111, 0.28);
+  }
+
+  /* 关键修复：解除 .adventure-dialogue-panel 旧双栏并排挤压，改为通栏上下流式书页！ */
+  .adventure-v2-right-scroll .adventure-dialogue-panel {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 20px !important;
+    width: 100% !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+
+  .adventure-v2-right-scroll .adventure-narrative,
+  .adventure-v2-right-scroll .dialogue-log-list,
+  .adventure-v2-right-scroll .crpg-dialogue.dialogue-response-shell,
+  .adventure-v2-right-scroll .dialogue-response-box {
+    width: 100% !important;
+    max-width: 100% !important;
+    position: static !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+
+  .adventure-v2-right-scroll .adventure-narrative-heading,
+  .adventure-v2-right-scroll .adventure-jump-action {
+    display: none;
+  }
+
+  .adventure-v2-right-scroll .dialogue-log-line-dm {
+    font-family: 'Noto Serif SC', Georgia, serif;
+    font-size: 16.5px;
+    line-height: 2;
+    color: #e6decb;
+  }
+
+  .adventure-v2-right-scroll .choice-list {
+    border-top: 1px solid rgba(214, 182, 111, 0.18);
+    padding-top: 14px;
+  }
+}

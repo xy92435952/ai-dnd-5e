@@ -1,0 +1,207 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   CHARACTER FOLIO UI 2.0 — 去 Grafana 看板化 · 盾牌 AC + 主次反转六维纹章 + 细线编年史
+   遵守排版策略：零负 letter-spacing、零视口单位 font-size
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.character-folio-v2-content {
+  max-width: 1180px;
+  padding-bottom: 84px !important;
+}
+
+/* ── 核心数值器物化：护甲等级 AC 化作破形金属盾牌徽章 ── */
+.character-folio-v2-content .character-sheet-core-grid {
+  display: grid;
+  grid-template-columns: 1.15fr auto 0.9fr 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 10px;
+  margin-bottom: 18px;
+  border-top: 1px solid rgba(214, 182, 111, 0.22);
+  border-bottom: 1px solid rgba(214, 182, 111, 0.22);
+}
+
+.character-folio-v2-content .character-sheet-stat-card {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 6px 4px;
+}
+
+.character-folio-v2-content .character-sheet-stat-card-ac {
+  width: 82px;
+  height: 94px;
+  margin: -20px 2px;
+  padding: 10px 6px !important;
+  clip-path: polygon(50% 0%, 100% 16%, 100% 62%, 50% 100%, 0% 62%, 0% 16%);
+  background: linear-gradient(180deg, #242d42 0%, #101522 100%) !important;
+  border: 1.5px solid rgba(214, 182, 111, 0.78) !important;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.8) !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.character-folio-v2-content .character-sheet-stat-card-ac .character-sheet-stat-label {
+  color: #d6b66f;
+  margin-bottom: 2px;
+}
+
+.character-folio-v2-content .character-sheet-stat-card-ac .character-sheet-stat-value {
+  color: #f5df9f;
+  font-size: 26px;
+  line-height: 1.05;
+}
+
+/* ── 六维属性主次反转纹章：调整值 (+3) 居中放大，原始点数 (16) 收进底部胶囊 ── */
+.character-folio-v2-content .character-sheet-ability-panel {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 4px 0 16px;
+}
+
+.character-folio-v2-content .character-sheet-ability-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.character-folio-v2-content .character-sheet-ability-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 4px 18px;
+  border-radius: 10px;
+  background: rgba(16, 21, 33, 0.78);
+  border: 1px solid rgba(214, 182, 111, 0.22);
+}
+
+.character-folio-v2-content .character-sheet-ability-label {
+  order: 1;
+  font-size: 11px;
+  color: #9aa3b5;
+  margin: 0;
+}
+
+.character-folio-v2-content .character-sheet-ability-mod {
+  order: 2;
+  font-family: var(--font-display, serif);
+  font-size: 21px;
+  font-weight: 700;
+  color: #f2d99b;
+  margin: 3px 0 0;
+}
+
+.character-folio-v2-content .character-sheet-ability-mod.neg {
+  color: #f08c92;
+}
+
+.character-folio-v2-content .character-sheet-ability-score {
+  order: 3;
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #0c1018;
+  border: 1px solid rgba(214, 182, 111, 0.38);
+  font-family: var(--font-display, serif);
+  font-size: 10.5px;
+  color: #dfd6c3;
+}
+
+/* ── 右栏去套娃方框：改用极细古金分割线与呼吸留白 ── */
+.character-folio-right-col {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.character-folio-right-col > .panel,
+.character-folio-right-col .character-sheet-two-column-grid > .panel,
+.character-folio-right-col .inventory-panel {
+  background: rgba(13, 17, 26, 0.42) !important;
+  border: none !important;
+  border-top: 1px solid rgba(214, 182, 111, 0.24) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 16px 6px 8px !important;
+}
+
+/* ── 桌面端 (>= 980px)：左立绘纹章固定栏（完整头部不裁切！） + 右编年史双栏人物志 ── */
+@media (min-width: 980px) {
+  .character-folio-layout {
+    display: grid;
+    grid-template-columns: 368px minmax(0, 1fr);
+    gap: 42px;
+    align-items: start;
+  }
+
+  .character-folio-left-col {
+    position: sticky;
+    top: 16px;
+  }
+
+  .character-folio-left-col .character-sheet-identity-card {
+    padding: 18px 18px 16px;
+    overflow: hidden;
+    border-radius: 16px;
+    border: 1px solid rgba(214, 182, 111, 0.36);
+    background: linear-gradient(180deg, #111623 0%, #0b0f17 100%);
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.78);
+  }
+
+  .character-folio-left-col .character-sheet-identity-row {
+    position: relative;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 14px;
+  }
+
+  /* 3:4 黄金比例竖向肖像画框 + 解除圆形头像的 scale(1.8) 裁切，完整呈现头部与胸甲！ */
+  .character-folio-left-col .appearance-sheet-portrait {
+    width: 244px !important;
+    height: 318px !important;
+    border-radius: 12px !important;
+    border: 1.5px solid rgba(214, 182, 111, 0.45) !important;
+    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.75);
+  }
+
+  .character-folio-left-col .appearance-sheet-portrait img {
+    transform: none !important;
+    object-position: center top !important;
+  }
+
+  .character-folio-left-col .character-sheet-identity-body {
+    width: 100%;
+    padding: 0 4px;
+  }
+
+  .character-folio-left-col .character-appearance-settings {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-top: 10px;
+  }
+}
+
+@media (max-width: 640px) {
+  .character-folio-v2-content .character-sheet-core-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+
+  .character-folio-v2-content .character-sheet-stat-card-ac {
+    margin: 0 auto;
+  }
+
+  .character-folio-v2-content .character-sheet-ability-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 18px;
+  }
+}

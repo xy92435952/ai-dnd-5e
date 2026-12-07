@@ -23,6 +23,7 @@ export default function CombatHud({
   prediction,
   logs,
   logsEndRef,
+  logFloatingOpen = true,
   playerSpellSlots,
   controlledCharacter,
   isProcessing,
@@ -111,7 +112,7 @@ export default function CombatHud({
           syncBlocked={syncBlocked}
         />
 
-        <CombatHudCombatLog logs={logs} logsEndRef={logsEndRef} />
+        <CombatHudCombatLog logs={logs} logsEndRef={logsEndRef} floatingOpen={logFloatingOpen} />
       </div>
 
       <div className="combat-hud-right">
