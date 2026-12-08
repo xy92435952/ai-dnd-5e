@@ -133,8 +133,8 @@
 
 | 批次编号 | 所属史诗 | 核心交付物 | 实现者 | 审核/验收者 | 当前状态 |
 | --- | --- | --- | --- | --- | --- |
-| `NG-M1-01/02` | `NG-M1` 被动低语与非对称情报 | 权威被动技能低语引擎、私密日志防漏加固、多人一键透露 API、UI 2.0 灵能紫光晕演出 | Codex (`dnd`) | Antigravity | **In Progress** |
-| `NG-M2-01` | `NG-M2` 双速流式剧场 | `<2s` 桌面微反馈 + 逐句流式叙事队列 + 事务级 revision 提交 | Codex (`dnd`) | Antigravity | Planned |
+| `NG-M1-01/02` | `NG-M1` 被动低语与非对称情报 | 权威被动技能低语引擎、私密日志防漏加固、多人一键透露 API、UI 2.0 灵能紫光晕演出 | Codex (`dnd`) | Antigravity | **Done (`9f1f9c20`, Audited & Merged)** |
+| `NG-M2-01` | `NG-M2` 双速流式剧场 | `<2s` 桌面微反馈 + 逐句流式叙事队列 + 事务级 revision 提交 | Codex (`dnd`) | Antigravity | **Next Up** |
 | `NG-M2-02` | `NG-M2` 声纹光晕演出 | 可插拔角色 TTS 适配器 + Web Audio 驱动四层光晕振幅共振 | Codex (`dnd`) | Antigravity | Planned |
 | `NG-M3-01` | `NG-M3` 战场沙盘升维 | 渲染无关 `CombatSceneViewModel` + 2D/2.5D 零回归切换器 | Codex (`dnd`) | Antigravity | Planned |
 | `NG-M3-02` | `NG-M3` 战场沙盘升维 | R3F 3D 高低差微缩棋盘 + 276 立绘亚克力立牌 + 立体 AoE 法术模板 | Codex (`dnd`) | Antigravity | Planned |
