@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { getCameraWindow } from '../../utils/combat'
 import '../../styles/ui-completion.css'
 import IsoBattlefield from './IsoBattlefield'
@@ -6,6 +6,10 @@ import TargetCard from './TargetCard'
 import CombatOutcomeOverlay from './CombatOutcomeOverlay'
 import CombatTacticalContextPanel from './CombatTacticalContextPanel'
 import BattlefieldLegend from './BattlefieldLegend'
+import { detectWebGlSupport, readCombatRendererMode, saveCombatRendererMode } from '../../utils/combatRendererMode'
+import '../../styles/diorama-battlefield.css'
+
+const DioramaBattlefield = lazy(() => import('./DioramaBattlefield'))
 
 export default function CombatStage({
   theme = 'dungeon',
@@ -55,7 +59,21 @@ export default function CombatStage({
   onAoeLockCenter,
   onReturn,
   onRecoverThrownWeapons,
+  webGlSupport,
+  dioramaRendererFactory,
+  dioramaArtwork,
 }) {
+  const [detectedWebGl] = useState(() => webGlSupport ?? (Boolean(dioramaRendererFactory) || detectWebGlSupport()))
+  const [preferredRenderer, setPreferredRenderer] = useState(() => readCombatRendererMode(detectedWebGl))
+  const [webGlFailed, setWebGlFailed] = useState(false)
+  const [resetViewKey, setResetViewKey] = useState(0)
+  const canRenderDiorama = (webGlSupport ?? detectedWebGl) && !webGlFailed
+  const renderDiorama = canRenderDiorama && preferredRenderer === 'diorama'
+  const onWebGlFailure = useCallback(() => setWebGlFailed(true), [])
+  const changeRenderer = mode => {
+    setPreferredRenderer(mode)
+    saveCombatRendererMode(mode)
+  }
   const [focus, setFocus] = useState(null)
   const [evasiveChoice, setEvasiveChoice] = useState(null)
   const [jumpChoice, setJumpChoice] = useState(null)
@@ -82,7 +100,7 @@ export default function CombatStage({
     if (!locateRequest || manualCamera || focusX == null || focusY == null) return
     // The camera window itself can scroll horizontally on a narrow screen.
     stageRef.current?.querySelector(`[data-grid-key="${focusX}_${focusY}"]`)?.scrollIntoView?.({ block: 'center', inline: 'center' })
-  }, [locateRequest, manualCamera, focusX, focusY, zoom])
+  }, [locateRequest, manualCamera, focusX, focusY, zoom, renderDiorama])
   const pan = (dx, dy) => setManualCamera({ x0: Math.max(0, Math.min(gridWidth - viewWidth, camera.x0 + dx)), y0: Math.max(0, Math.min(gridHeight - viewHeight, camera.y0 + dy)) })
   const stageClassName = tacticalContext?.hasContext ? 'combat-stage has-tactical-context' : 'combat-stage'
 
@@ -103,9 +121,15 @@ export default function CombatStage({
         <button type="button" onClick={() => pan(0, -3)} disabled={camera.y0 <= 0} aria-label="向上查看战场">↑</button>
         <button type="button" onClick={() => pan(0, 3)} disabled={camera.y0 >= gridHeight - viewHeight} aria-label="向下查看战场">↓</button>
         <button type="button" onClick={() => pan(3, 0)} disabled={camera.x0 >= gridWidth - viewWidth} aria-label="向右查看战场">→</button>
-        <button type="button" onClick={() => { locate('actor'); setZoom(1) }}>恢复视野</button>
+        <button type="button" onClick={() => { locate('actor'); setZoom(1); setResetViewKey(key => key + 1) }}>恢复视野</button>
         <span className="battlefield-coordinates" aria-live="polite">横向 {camera.x0 + 1}–{camera.x0 + viewWidth} · 纵向 {camera.y0 + 1}–{camera.y0 + viewHeight}</span>
         </div></details>
+        <div className="battlefield-renderer-choice" role="group" aria-label="战场渲染模式">
+          <button type="button" aria-pressed={renderDiorama} disabled={!canRenderDiorama}
+            title={!canRenderDiorama ? '当前设备无法使用 WebGL 沙盘' : undefined}
+            onClick={() => changeRenderer('diorama')}>2.5D 沙盘</button>
+          <button type="button" aria-pressed={!renderDiorama} onClick={() => changeRenderer('grid')}>2D 平面</button>
+        </div>
       </div>
 
       <CombatTacticalContextPanel context={tacticalContext} />
@@ -134,7 +158,10 @@ export default function CombatStage({
       </label>}
       <IsoBattlefield
         feedback={feedback}
-        key={`${moveMode}:${currentTurnCharacterId}`}
+        renderer={renderDiorama ? DioramaBattlefield : undefined}
+        rendererProps={renderDiorama ? {
+          theme, resetViewKey, rendererFactory: dioramaRendererFactory, artwork: dioramaArtwork, onUnavailable: onWebGlFailure,
+        } : undefined}
         previewMovement
         jumpMode={jumpMode}
         viewWidth={viewWidth}

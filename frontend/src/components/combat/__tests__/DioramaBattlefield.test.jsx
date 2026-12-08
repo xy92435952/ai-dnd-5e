@@ -1,0 +1,186 @@
+import * as THREE from 'three'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import CombatStage from '../CombatStage'
+import { createDioramaSceneEngine } from '../../../utils/dioramaSceneEngine'
+import { buildCombatSceneViewModel } from '../../../utils/combatSceneViewModel'
+import { FALLEN_STANDEE_ANGLE } from '../../../utils/dioramaMiniatures'
+
+const bounds = { top: 0, left: 0, width: 900, height: 580, right: 900, bottom: 580 }
+const props = {
+  viewWidth: 5, viewHeight: 4, cam: { x0: 0, y0: 0 }, playerId: 'hero', currentTurnCharacterId: 'hero',
+  entityPositions: { hero: { x: 0, y: 1 }, foe: { x: 3, y: 1 }, down: { x: 4, y: 1 } },
+  entities: {
+    hero: { name: '艾琳', hp_current: 8, hp_max: 10 },
+    foe: { name: '哥布林', hp_current: 0, hp_max: 7, is_enemy: true, life_state: 'dead' },
+    down: { name: '守卫', hp_current: 0, hp_max: 12, life_state: 'dying' },
+  },
+  tokenLabels: { hero: 'A1', foe: 'E1', down: 'A2' }, selectedTarget: 'foe',
+  turnState: { movement_max: 6, movement_used: 0 }, floats: [],
+}
+
+function mockRenderer() {
+  return { setSize: vi.fn(), setPixelRatio: vi.fn(), render: vi.fn(), dispose: vi.fn(), forceContextLoss: vi.fn(),
+    shadowMap: {}, renderLists: { dispose: vi.fn() } }
+}
+
+function mockArtwork() {
+  return { emblem: vi.fn(() => new THREE.Texture()), label: vi.fn(() => new THREE.Texture()),
+    load: vi.fn(async () => new THREE.Texture()) }
+}
+
+function engineHarness() {
+  const canvas = document.createElement('canvas')
+  vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(bounds)
+  const renderer = mockRenderer()
+  const artwork = mockArtwork()
+  const requestFrame = vi.fn(() => 33), cancelFrame = vi.fn()
+  const engine = createDioramaSceneEngine({ canvas, rendererFactory: () => renderer, artwork, requestFrame, cancelFrame })
+  engine.resize(bounds.width, bounds.height)
+  return { engine, renderer, artwork, requestFrame, cancelFrame }
+}
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+describe('DioramaBattlefield', () => {
+  it('builds four themed tables with solid height and distinct stone decorations', () => {
+    const { engine, renderer } = engineHarness()
+    const model = buildCombatSceneViewModel({ ...props, terrainDetails: {
+      '0_0': { terrain: 'wall', z_ft: 15 }, '1_0': { terrain: 'cover', z_ft: 5 }, '2_0': { terrain: 'difficult' },
+      '3_0': { terrain: 'hazard' }, '4_0': { terrain: 'objective' },
+      '4_2': { terrain: 'drop', fall_from_z_ft: 20, landing_z_ft: -5 },
+    } })
+    const colors = new Set()
+    for (const theme of ['dungeon', 'mine', 'forest', 'ruins']) {
+      engine.setModel(model, { theme })
+      const board = engine.scene.getObjectByName('terrain-table')
+      expect(board.userData.theme).toBe(theme)
+      expect(board.getObjectByName('tabletop-plinth')).toBeInstanceOf(THREE.Mesh)
+      expect(board.getObjectByName('cover-barricade')).toBeInstanceOf(THREE.Mesh)
+      expect(board.getObjectByName('difficult-rubble')).toBeInstanceOf(THREE.Mesh)
+      expect(board.getObjectByName('hazard-fissure')).toBeInstanceOf(THREE.Mesh)
+      expect(board.getObjectByName('objective-dais')).toBeInstanceOf(THREE.Mesh)
+      expect(board.getObjectByName('drop-step')).toBeInstanceOf(THREE.Mesh)
+      const raised = board.children.find(node => node.userData.gridKey === '0_0')
+      expect(raised.position.y).toBeCloseTo(.84)
+      expect(raised.getObjectByName('solid-stone-tile').geometry.parameters.height).toBeGreaterThan(.84)
+      colors.add(board.getObjectByName('stone-surface').material.color.getHex())
+    }
+    expect(colors.size).toBe(4)
+    expect(renderer.outputEncoding).toBe(THREE.sRGBEncoding)
+    expect(engine.scene.fog).toBeInstanceOf(THREE.FogExp2)
+    engine.dispose()
+  })
+
+  it('tilts dead and dying miniatures, builds spell volumes, and releases all GPU resources', async () => {
+    const { engine, renderer, artwork, cancelFrame } = engineHarness()
+    const base = buildCombatSceneViewModel({ ...props, feedback: { id: 1, kind: 'crit', targetId: 'hero' } })
+    for (const volume of [
+      { kind: 'sphere', center: { x: 1, y: 1, z: 0 }, radiusFt: 20 },
+      { kind: 'cube', center: { x: 1, y: 1, z: 7.5 }, sizeFt: 15, yaw: 0 },
+      { kind: 'cylinder', center: { x: 1, y: 1, z: 0 }, radiusFt: 20, heightFt: 40 },
+      { kind: 'cone', origin: { x: 1, y: 1, z: 0 }, lengthFt: 15, widthFt: 15, yaw: 0 },
+      { kind: 'line', origin: { x: 1, y: 1, z: 0 }, lengthFt: 100, widthFt: 5, yaw: 0 },
+    ]) {
+      engine.setModel({ ...base, volume })
+      expect(engine.scene.getObjectByName(`spell-volume-${volume.kind}`).userData.shape).toEqual(volume)
+    }
+    const pieces = engine.scene.getObjectByName('miniatures').children
+    for (const id of ['foe', 'down']) {
+      const piece = pieces.find(node => node.userData.unitId === id)
+      expect(piece.getObjectByName('miniature-pivot').rotation.x).toBeCloseTo(FALLEN_STANDEE_ANGLE)
+      expect(piece.getObjectByName('acrylic-standee')).toBeInstanceOf(THREE.Mesh)
+    }
+    expect(pieces.find(node => node.userData.unitId === 'hero').getObjectByName('turn-runes').visible).toBe(true)
+    await waitFor(() => expect(artwork.load).toHaveBeenCalledTimes(1))
+    const geometry = vi.spyOn(engine.scene.getObjectByName('stone-surface').geometry, 'dispose')
+    const material = vi.spyOn(engine.scene.getObjectByName('spell-volume-line').material, 'dispose')
+    const paint = vi.spyOn(pieces[0].getObjectByName('standee-portrait').material.map, 'dispose')
+    const keyLight = engine.scene.children.find(node => node.isDirectionalLight)
+    keyLight.shadow.map = new THREE.WebGLRenderTarget(32, 32)
+    const shadow = vi.spyOn(keyLight.shadow.map, 'dispose')
+    engine.dispose()
+    engine.dispose()
+    for (const spy of [geometry, material, paint, shadow, renderer.dispose, renderer.forceContextLoss, renderer.renderLists.dispose]) {
+      expect(spy).toHaveBeenCalledTimes(1)
+    }
+    expect(cancelFrame).toHaveBeenCalledExactlyOnceWith(33)
+  })
+
+  it('disposes a private or builtin portrait that resolves after its miniature was removed', async () => {
+    const { engine, artwork } = engineHarness()
+    let complete
+    const late = new THREE.Texture()
+    const disposeLate = vi.spyOn(late, 'dispose')
+    artwork.load.mockImplementation(() => new Promise(resolve => { complete = resolve }))
+    const model = buildCombatSceneViewModel({ ...props, entities: { ...props.entities, down: { ...props.entities.down,
+      portrait: { source: 'emblem' } } } })
+    engine.setModel(model)
+    await waitFor(() => expect(artwork.load).toHaveBeenCalledTimes(1))
+    const signal = artwork.load.mock.lastCall[2]
+    engine.setModel({ ...model, units: model.units.filter(unit => unit.id !== 'foe') })
+    expect(signal.aborted).toBe(true)
+    complete(late)
+    await waitFor(() => expect(disposeLate).toHaveBeenCalledTimes(1))
+    engine.dispose()
+    expect(disposeLate).toHaveBeenCalledTimes(1)
+  })
+
+  it('raycasts the miniature and empty cell through the same target and movement controls and remembers the view mode', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(bounds)
+    const renderers = []
+    const factory = vi.fn(() => { const renderer = mockRenderer(); renderers.push(renderer); return renderer })
+    const artwork = mockArtwork()
+    const onSelectTarget = vi.fn(), onMoveTo = vi.fn()
+    const stage = <CombatStage {...props} moveMode webGlSupport dioramaRendererFactory={factory}
+      dioramaArtwork={artwork} onSelectTarget={onSelectTarget} onMoveTo={onMoveTo} />
+    const instance = render(stage)
+    const diorama = await screen.findByRole('region', { name: '2.5D 战场沙盘' })
+    const canvas = diorama.querySelector('canvas')
+    await waitFor(() => expect(renderers[0].render).toHaveBeenCalled())
+    const [, camera] = renderers[0].render.mock.lastCall
+    const clickAt = (x, y, z) => {
+      const point = new THREE.Vector3(x, y, z).project(camera)
+      fireEvent.click(canvas, { clientX: (point.x + 1) * bounds.width / 2, clientY: (1 - point.y) * bounds.height / 2 })
+    }
+    clickAt(0, .69, 1)
+    expect(onSelectTarget).toHaveBeenCalledExactlyOnceWith('hero')
+    clickAt(1, .012, 1)
+    expect(screen.getByText('路线预览 · 1 格移动力')).toBeInTheDocument()
+    expect(onMoveTo).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '确认移动' }))
+    expect(onMoveTo).toHaveBeenCalledExactlyOnceWith(1, 1)
+    expect(within(diorama).getByRole('button', { name: /选择 艾琳.*A1/ })).toBeEnabled()
+
+    fireEvent.click(screen.getByRole('button', { name: '2D 平面', exact: true }))
+    expect(screen.queryByRole('region', { name: '2.5D 战场沙盘' })).not.toBeInTheDocument()
+    expect(instance.container.querySelector('.iso-grid')).toBeInTheDocument()
+    expect(localStorage.getItem('combat_renderer_mode')).toBe('grid')
+    expect(renderers[0].dispose).toHaveBeenCalledTimes(1)
+    instance.unmount()
+    const restored = render(stage)
+    expect(restored.container.querySelector('.iso-grid')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '2.5D 沙盘', exact: true }))
+    expect(await screen.findByRole('region', { name: '2.5D 战场沙盘' })).toBeInTheDocument()
+    expect(localStorage.getItem('combat_renderer_mode')).toBe('diorama')
+    restored.unmount()
+    expect(renderers[1].dispose).toHaveBeenCalledTimes(1)
+  })
+
+  it('falls back to a playable grid after WebGL context loss', async () => {
+    const renderer = mockRenderer()
+    const onSelect = vi.fn()
+    const { container } = render(<CombatStage {...props} webGlSupport dioramaRendererFactory={() => renderer}
+      dioramaArtwork={mockArtwork()} onSelectTarget={onSelect} />)
+    const diorama = await screen.findByRole('region', { name: '2.5D 战场沙盘' })
+    fireEvent(diorama.querySelector('canvas'), new Event('webglcontextlost', { cancelable: true }))
+    expect(container.querySelector('.iso-grid')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '2.5D 沙盘', exact: true })).toBeDisabled()
+    fireEvent.click(container.querySelector('[data-grid-key="3_1"]'))
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('foe')
+    expect(renderer.dispose).toHaveBeenCalledTimes(1)
+  })
+})

@@ -1255,7 +1255,9 @@ export function buildGridTerrainSets(gridData = {}) {
     } else if (terrain === 'objective') {
       objectives.add(key)
     }
-    if (terrain) terrainDetails[key] = buildGridTerrainDetail(key, value, terrain)
+    if (terrain || (/^\d+_\d+$/.test(key) && GRID_HEIGHT_FIELDS.some(field => value?.[field] != null))) {
+      terrainDetails[key] = buildGridTerrainDetail(key, value, terrain)
+    }
   }
   for (const [key, layers] of Object.entries(getTerrainOverlayDetails(gridData))) {
     const base = terrainDetails[key]
@@ -1265,6 +1267,8 @@ export function buildGridTerrainSets(gridData = {}) {
   }
   return { walls, hazards, objectives, terrainDetails }
 }
+
+const GRID_HEIGHT_FIELDS = ['z', 'z_ft', 'elevation_ft', 'height_ft', 'fall_from_z_ft', 'landing_z_ft']
 
 export function buildGridTerrainDetail(key, value, terrain = getGridTerrainKind(value)) {
   const data = value && typeof value === 'object' ? value : {}
@@ -1277,6 +1281,7 @@ export function buildGridTerrainDetail(key, value, terrain = getGridTerrainKind(
     saveDc: data.save_dc || data.dc || '',
     saveAbility: data.save_ability || data.ability || '',
     coverLevel: data.cover_level || data.cover || '',
+    ...Object.fromEntries(GRID_HEIGHT_FIELDS.filter(field => data[field] != null).map(field => [field, data[field]])),
   }
 }
 

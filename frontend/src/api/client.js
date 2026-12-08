@@ -105,7 +105,7 @@ function portraitRequest(promise) {
 // ── 角色 ──────────────────────────────────────────────────
 export const charactersApi = {
   updateAppearance: (id, data) => api.patch(`/characters/${id}/appearance`, data),
-  portraitBlob: id => api.get(`/characters/portraits/${id}`, { responseType: 'blob' }),
+  portraitBlob: (id, signal) => api.get(`/characters/portraits/${id}`, { responseType: 'blob', signal }),
   portraitLibrary: signal => portraitRequest(api.get('/characters/portraits/library', { signal, timeout: 20000 })),
   deletePortrait: id => api.delete(`/characters/portraits/${id}`),
   uploadPortrait: (file, signal) => {

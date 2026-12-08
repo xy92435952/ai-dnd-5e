@@ -1,0 +1,88 @@
+.battlefield-renderer-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border: 1px solid rgba(186, 151, 93, .44);
+  border-radius: 8px;
+  background: #15151b;
+}
+
+.battlefield-renderer-choice button[aria-pressed="true"] {
+  border-color: #b99659;
+  color: #ffde9f;
+  background: #483522;
+}
+
+.diorama-battlefield {
+  position: relative;
+  isolation: isolate;
+  inline-size: 100%;
+  aspect-ratio: var(--diorama-aspect, 1.55);
+  min-block-size: clamp(270px, 55vw, 410px);
+  max-block-size: min(660px, 68vh);
+  overflow: hidden;
+  border: 1px solid rgba(169, 128, 76, .45);
+  border-radius: 13px;
+  background: radial-gradient(ellipse at 53% 45%, #383742 0%, #221e27 50%, #110f16 100%);
+  box-shadow: 0 22px 38px #08050bc4, inset 0 0 60px #07050b99;
+}
+
+.battlefield-theme-mine .diorama-battlefield {
+  background: radial-gradient(ellipse at 53% 45%, #4b3228, #261b1d 55%, #130f16);
+}
+
+.battlefield-theme-forest .diorama-battlefield {
+  background: radial-gradient(ellipse at 53% 45%, #334740, #1a2827 55%, #0c141c);
+}
+
+.battlefield-theme-ruins .diorama-battlefield {
+  background: radial-gradient(ellipse at 53% 45%, #4b3d49, #292230 55%, #130f17);
+}
+
+.diorama-battlefield canvas,
+.diorama-semantic-grid {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.diorama-battlefield canvas {
+  display: block;
+  touch-action: pan-y;
+}
+
+.diorama-semantic-grid { pointer-events: none; }
+
+.diorama-semantic-cell {
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  transform: translate(-50%, -50%);
+  max-inline-size: min(260px, 86%);
+  padding: 4px 9px;
+  color: #fff2d2;
+  background: #1c151e;
+  border: 1px solid #ffe0a4;
+  border-radius: 5px;
+}
+
+.diorama-semantic-cell:not(:focus-visible) { clip-path: inset(50%); }
+.diorama-semantic-cell:focus-visible {
+  outline: 2px solid #80ebe6;
+  outline-offset: 2px;
+  z-index: 2;
+}
+
+@media (max-width: 640px) {
+  .battlefield-toolbar .battlefield-renderer-choice {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  .diorama-battlefield {
+    min-block-size: 255px;
+    max-block-size: 420px;
+  }
+}
