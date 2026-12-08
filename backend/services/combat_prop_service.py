@@ -132,6 +132,18 @@ def _fan(origin, prop, direction):
     return [(x + sx, y + sy) for sx, sy in (steps[index], steps[index-1], steps[(index+1) % len(steps)])]
 
 
+def prop_attack_ranges(actor):
+    """Project the automatic weapon choice without spending ammo or changing equipment."""
+    from services.wild_shape_service import natural_weapon
+
+    melee = choose_attack_weapon(actor.equipment, is_ranged=False)
+    ranged = choose_attack_weapon(actor.equipment, is_ranged=True, require_available=True)
+    return {
+        'melee_reach_ft': melee_weapon_reach(melee),
+        'ranged_max_ft': weapon_ranges(ranged)[1] if ranged and not natural_weapon(actor) else None,
+    }
+
+
 async def _attack_prop(db, session, combat, actor, prop, origin, *, is_ranged):
     weapon = choose_attack_weapon(actor.equipment, is_ranged=is_ranged)
     if is_ranged and weapon is None:

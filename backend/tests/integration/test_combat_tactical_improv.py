@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import pytest
 
+from models import Character
 from services.combat_enemy_damage_service import enemy_target_state
 from services.combat_hazard_service import apply_hazard_damage_to_enemy
 from services.combat_parley_service import parley_dc
@@ -93,6 +94,30 @@ async def test_prop_settlement_is_authoritative_and_retryable(client, db_session
     invalid = await client.post(path(battle, '/prop-interact'), headers=headers,
         json={**body, 'request_id': str(uuid4())})
     assert invalid.status_code == 400, invalid.text
+
+
+async def test_snapshot_reports_prop_weapon_limits_using_the_server_equipment_choice(client, db_session, battle):
+    _, _, headers, intent, _ = battle
+    actor = await db_session.get(Character, intent['entity_id'])
+    actor.equipment = {'weapons': [
+        {'name': 'Glaive', 'equipped': True},
+        {'name': 'Longbow', 'equipped': True, 'ammo': 0},
+        {'name': 'Dagger', 'equipped': True},
+    ]}
+    await db_session.commit()
+
+    async def ranges():
+        response = await client.get(path(battle), headers=headers)
+        assert response.status_code == 200, response.text
+        return response.json()['entities'][intent['entity_id']]['derived']['prop_attack_ranges']
+
+    assert await ranges() == {'melee_reach_ft': 10, 'ranged_max_ft': 60}
+    actor.equipment = {'weapons': [{'name': 'Longbow', 'equipped': True, 'ammo': 0}]}
+    await db_session.commit()
+    assert await ranges() == {'melee_reach_ft': 5, 'ranged_max_ft': None}
+    actor.equipment = {'weapons': [{'name': 'Longbow', 'equipped': True, 'ammo': 1}]}
+    await db_session.commit()
+    assert await ranges() == {'melee_reach_ft': 5, 'ranged_max_ft': 600}
 
 
 async def test_range_and_actor_guard(client, db_session, battle):

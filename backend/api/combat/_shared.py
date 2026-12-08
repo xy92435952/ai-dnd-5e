@@ -184,12 +184,14 @@ async def _build_combat_snapshot(
     from services.dnd_subclass_progression import has_improved_minor_illusion
     from services.spell_material_service import material_error, material_status, subtle_material_status
     from services.artificer_initiate_service import SOURCE_ID as INITIATE_SOURCE, action_options
+    from services.combat_prop_service import prop_attack_ranges, public_combat_props
     from services.spell_service import spell_service
     component_others = [*material_actors, *enemies]
     for character in material_actors:
         entity = entities[str(character.id)]
         entity['spell_material_status'] = material_status(character, others=component_others)
         if not session.is_multiplayer or str(character.id) in viewer_ids:
+            entity['derived']['prop_attack_ranges'] = prop_attack_ranges(character)
             try:
                 initiate = action_options(character)
             except (HTTPException, ValueError, TypeError):
@@ -264,7 +266,6 @@ async def _build_combat_snapshot(
     for entity_id, status in public_banishments(combat).items():
         if entity_id in entities:
             entities[entity_id]["banishment"] = status
-    from services.combat_prop_service import public_combat_props
     combat_view = serialize_combat(combat)
     grid_view = combat_view['grid_data']
     props = public_combat_props(grid_view)

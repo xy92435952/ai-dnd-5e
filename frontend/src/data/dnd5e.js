@@ -383,6 +383,8 @@ export const CLASS_INFO = {
 // ══════════════════════════════════════════════════════════
 // 技能
 // ══════════════════════════════════════════════════════════
+const INSIGHT_SKILL = { ability: 'wis', en: 'Insight', desc: '判断生物的真实意图，察觉谎言或隐藏的情绪' }
+
 export const SKILL_INFO = {
   '运动':     { ability: 'str', en: 'Athletics',      desc: '攀爬、游泳、跳跃、摔角，以及需要爆发力的体力活动' },
   '特技':     { ability: 'dex', en: 'Acrobatics',     desc: '保持平衡、空翻、翻滚，以及复杂的身体协调动作' },
@@ -394,7 +396,8 @@ export const SKILL_INFO = {
   '自然':     { ability: 'int', en: 'Nature',         desc: '了解地形、植物动物、天气变化、自然循环' },
   '宗教':     { ability: 'int', en: 'Religion',       desc: '了解神明、宗教仪式、神圣符文，以及不死生物' },
   '驯兽':     { ability: 'wis', en: 'Animal Handling', desc: '安抚、驯服动物，以及感知动物的意图和情绪' },
-  '洞察':     { ability: 'wis', en: 'Insight',        desc: '判断生物的真实意图，察觉谎言或隐藏的情绪' },
+  '洞悉':     INSIGHT_SKILL,
+  '洞察':     INSIGHT_SKILL,
   '医疗':     { ability: 'wis', en: 'Medicine',       desc: '稳定濒死同伴、诊断疾病，以及照料伤员' },
   '察觉':     { ability: 'wis', en: 'Perception',     desc: '利用感官察觉隐藏的事物，注意异常和危险信号' },
   '求生':     { ability: 'wis', en: 'Survival',       desc: '追踪踪迹、狩猎、导航，以及在野外生存' },

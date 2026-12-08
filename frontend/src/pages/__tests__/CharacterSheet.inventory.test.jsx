@@ -109,6 +109,26 @@ describe('CharacterSheet inventory integration', () => {
     })
   })
 
+  it('displays a Life cleric and standard languages in Chinese with the original sheet data', async () => {
+    charactersGetMock.mockResolvedValue({ ...characterFixture, char_class: 'Cleric', subclass: 'LIFE',
+      languages: ['Common', 'Celestial', 'Dwarvish', 'Elvish', 'Ash Cant'],
+      derived: { ...characterFixture.derived, caster_type: 'full' } })
+    charactersOptionsMock.mockResolvedValue({ spell_preparation_type: { Cleric: 'prepared' } })
+    render(<MemoryRouter initialEntries={['/character/char-1']}><Routes>
+      <Route path="/character/:characterId" element={<CharacterSheet />} />
+    </Routes></MemoryRouter>)
+
+    const identity = await screen.findByRole('region', { name: '角色身份' })
+    expect(identity).toHaveTextContent('人类 · 牧师 · 1 级')
+    expect(identity).toHaveTextContent('生命领域')
+    expect(screen.getByRole('region', { name: '职业特性' })).toHaveTextContent('全施法者')
+    const languageList = screen.getByRole('list', { name: '语言列表' })
+    expect(within(languageList).getAllByRole('listitem').map(item => item.textContent))
+      .toEqual(['通用语', '天界语', '矮人语', '精灵语', 'Ash Cant'])
+    expect(await screen.findByText('牧师 · 准备施法')).toBeInTheDocument()
+    cleanup()
+  })
+
   it('displays Ranger bonus spells separately and labels a missing catalogue entry', async () => {
     charactersGetMock.mockResolvedValue({ ...characterFixture, char_class: 'Ranger', subclass: 'Gloom Stalker',
       level: 5, known_spells: ['Cure Wounds', 'Disguise Self'], bonus_known_spells: ['Disguise Self'] })
@@ -133,7 +153,7 @@ describe('CharacterSheet inventory integration', () => {
       class_resources: { sorcery_points: 0 } })
     render(<MemoryRouter initialEntries={['/character/char-1']}><Routes><Route path="/character/:characterId" element={<CharacterSheet />} /></Routes></MemoryRouter>)
     await screen.findByText('已达到20级。')
-    expect(screen.queryByRole('button', { name: 'Level Up' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '升级' })).not.toBeInTheDocument()
     expect(screen.getByRole('region', { name: '超魔学习' })).toHaveTextContent('还有 2 项可补选')
     expect(screen.getByRole('button', { name: '确认补选超魔' })).toBeDisabled()
     cleanup()
@@ -143,7 +163,7 @@ describe('CharacterSheet inventory integration', () => {
     charactersGetMock.mockResolvedValue({ ...characterFixture, advancement: { mode: 'milestone', configured: true, available: false, level_cap: 1 } })
     render(<MemoryRouter initialEntries={['/character/char-1?sessionId=sess-1']}><Routes><Route path="/character/:characterId" element={<CharacterSheet />} /></Routes></MemoryRouter>)
     await screen.findByText('完成下一阶段成长里程碑后开放升级。')
-    expect(screen.getByRole('button', { name: 'Level Up' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '升级' })).toBeDisabled()
   })
 
   it.each([undefined, { mode: 'milestone', configured: true, available: true, level_cap: 2 }])('sends the displayed level to the persistent command API (%j)', async advancement => {
@@ -151,7 +171,7 @@ describe('CharacterSheet inventory integration', () => {
     levelUpMock.mockResolvedValueOnce({ character: { ...characterFixture, level: 2, advancement: { mode: 'milestone', available: false, configured: true, level_cap: 2 } }, level_up_details: { new_level: 2, hp_gain: 8 } })
     render(<MemoryRouter initialEntries={['/character/char-1?sessionId=sess-1']}><Routes><Route path="/character/:characterId" element={<CharacterSheet />} /></Routes></MemoryRouter>)
     await screen.findByText(characterFixture.name)
-    fireEvent.click(screen.getByRole('button', { name: 'Level Up' }))
+    fireEvent.click(screen.getByRole('button', { name: '升级' }))
     await waitFor(() => expect(levelUpMock).toHaveBeenCalledTimes(1))
     expect(levelUpMock.mock.calls[0][1]).toMatchObject({ expected_level: 1, use_average_hp: true })
   })
@@ -171,7 +191,7 @@ describe('CharacterSheet inventory integration', () => {
     cleanup()
     renderSheet()
     const recover = await screen.findByRole('button', { name: '确认升级结果' })
-    expect(screen.getByRole('button', { name: 'Level Up' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '升级' })).toBeDisabled()
     fireEvent.click(recover)
     await screen.findByText('升级结果已确认')
     expect(recoverCommandMock).toHaveBeenCalledWith('char-1')
@@ -210,6 +230,7 @@ describe('CharacterSheet inventory integration', () => {
       },
     }
     charactersGetMock.mockResolvedValue(detailedCharacter)
+    charactersOptionsMock.mockResolvedValue({ feats: { Alert: { zh: '警觉' } } })
     gameGetSessionMock.mockResolvedValue({
       player: detailedCharacter,
       companions: [{ id: 'ally-1', name: '测试队友' }],
@@ -234,7 +255,7 @@ describe('CharacterSheet inventory integration', () => {
     expect(container.querySelector('.character-sheet-identity-row')).toBeInTheDocument()
     expect(container.querySelector('.character-sheet-identity-body')).toBeInTheDocument()
     expect(container.querySelector('.character-sheet-name')).toHaveTextContent(characterFixture.name)
-    expect(container.querySelector('.character-sheet-identity-meta')).toHaveTextContent('Human · Fighter · Lv1')
+    expect(container.querySelector('.character-sheet-identity-meta')).toHaveTextContent('人类 · 战士 · 1 级')
     const stats = screen.getByRole('list', { name: '核心数值' })
     expect(stats).toHaveClass('character-sheet-core-grid')
     expect(within(stats).getAllByRole('listitem')).toHaveLength(4)
@@ -272,16 +293,16 @@ describe('CharacterSheet inventory integration', () => {
     expect(container.querySelectorAll('.character-sheet-two-column-grid').length).toBeGreaterThanOrEqual(2)
     const features = screen.getByRole('list', { name: '职业特性列表' })
     expect(features).toHaveClass('character-sheet-feature-list')
-    expect(within(features).getByRole('listitem', { name: '战斗风格 Defense' })).toHaveAttribute('data-tone', 'red')
-    expect(within(features).getByRole('listitem', { name: '专长 Alert' })).toHaveAttribute('data-tone', 'gold')
-    expect(within(features).getByRole('listitem', { name: '子职业 Champion' })).toHaveAttribute('data-tone', 'arcane')
-    expect(within(features).getByRole('listitem', { name: '施法类型 martial' })).toHaveAttribute('data-tone', 'blue')
+    expect(within(features).getByRole('listitem', { name: '战斗风格 防御' })).toHaveAttribute('data-tone', 'red')
+    expect(within(features).getByRole('listitem', { name: '专长 警觉' })).toHaveAttribute('data-tone', 'gold')
+    expect(within(features).getByRole('listitem', { name: '子职业 斗士' })).toHaveAttribute('data-tone', 'arcane')
+    expect(within(features).getByRole('listitem', { name: '施法类型 非施法者' })).toHaveAttribute('data-tone', 'blue')
     const languages = screen.getByRole('list', { name: '语言列表' })
     expect(languages).toHaveClass('character-sheet-proficiency-tag-list')
-    expect(within(languages).getByRole('listitem', { name: 'Elvish' })).toHaveClass('character-sheet-proficiency-tag')
+    expect(within(languages).getByRole('listitem', { name: '精灵语' })).toHaveClass('character-sheet-proficiency-tag')
     const tools = screen.getByRole('list', { name: '工具熟练列表' })
     expect(tools).toHaveClass('character-sheet-proficiency-tag-list')
-    expect(within(tools).getByRole('listitem', { name: 'Thieves Tools' })).toHaveClass('character-sheet-proficiency-tag')
+    expect(within(tools).getByRole('listitem', { name: '盗贼工具' })).toHaveClass('character-sheet-proficiency-tag')
     const conditions = screen.getByRole('list', { name: '状态条件列表' })
     expect(conditions).toHaveClass('character-sheet-condition-list')
     expect(within(conditions).getByRole('listitem', { name: '中毒 (2轮)' })).toHaveClass('character-sheet-condition-tag')
@@ -405,13 +426,13 @@ describe('CharacterSheet inventory integration', () => {
     )
 
     await screen.findByText('Spellbook Wizard')
-    const levelUpPanel = screen.getByRole('region', { name: 'Level Up 3 to 4' })
+    const levelUpPanel = screen.getByRole('region', { name: '角色升级 3 级至 4 级' })
     expect(levelUpPanel).toHaveClass('character-sheet-level-up-panel')
     expect(levelUpPanel.querySelector('.character-sheet-level-up-header')).toHaveClass('has-progress')
-    expect(within(levelUpPanel).getByText('Lv3 -> Lv4')).toHaveClass('character-sheet-level-up-level')
-    expect(within(levelUpPanel).getByLabelText('Level 3 to Level 4')).toHaveTextContent('Lv3 -> Lv4')
-    expect(within(levelUpPanel).getByText('Wizard / spellbook')).toHaveClass('character-sheet-level-up-class')
-    expect(within(levelUpPanel).getByRole('button', { name: 'Level Up' })).toHaveClass('character-sheet-level-up-submit')
+    expect(within(levelUpPanel).getByText('3 级 → 4 级')).toHaveClass('character-sheet-level-up-level')
+    expect(within(levelUpPanel).getByLabelText('3 级至 4 级')).toHaveTextContent('3 级 → 4 级')
+    expect(within(levelUpPanel).getByText('法师 · 法术书')).toHaveClass('character-sheet-level-up-class')
+    expect(within(levelUpPanel).getByRole('button', { name: '升级' })).toHaveClass('character-sheet-level-up-submit')
     const spellSlots = screen.getByRole('list', { name: '法术位列表' })
     expect(spellSlots).toHaveClass('character-sheet-spell-slot-grid')
     expect(within(spellSlots).getAllByRole('listitem')).toHaveLength(2)
@@ -429,13 +450,13 @@ describe('CharacterSheet inventory integration', () => {
     expect(within(preparedSpells).getByRole('listitem', { name: 'Magic Missile' })).toHaveClass('character-sheet-spell-tag-prepared')
     const knownSpells = screen.getByRole('list', { name: '已知法术列表' })
     expect(within(knownSpells).getByRole('listitem', { name: 'Magic Missile' })).toHaveClass('character-sheet-spell-tag-known')
-    expect(screen.queryByLabelText('Learn Fireball')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByLabelText('Increase INT'))
-    fireEvent.click(screen.getByLabelText('Increase INT'))
-    fireEvent.click(screen.getByLabelText('Learn Shield'))
-    fireEvent.click(screen.getByLabelText('Learn Shatter'))
-    fireEvent.click(screen.getByLabelText('Learn cantrip Ray of Frost'))
-    fireEvent.click(screen.getByRole('button', { name: 'Level Up' }))
+    expect(screen.queryByLabelText('习得 Fireball')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('提高智力'))
+    fireEvent.click(screen.getByLabelText('提高智力'))
+    fireEvent.click(screen.getByLabelText('习得 Shield'))
+    fireEvent.click(screen.getByLabelText('习得 Shatter'))
+    fireEvent.click(screen.getByLabelText('习得戏法 Ray of Frost'))
+    fireEvent.click(screen.getByRole('button', { name: '升级' }))
 
     await waitFor(() => {
       expect(levelUpMock).toHaveBeenCalledWith('char-1', {
@@ -446,7 +467,7 @@ describe('CharacterSheet inventory integration', () => {
         learned_cantrips: ['Ray of Frost'],
       })
       const status = screen.getByRole('status')
-      expect(status).toHaveTextContent('Level up complete')
+      expect(status).toHaveTextContent('升级完成')
       expect(status).toHaveClass('character-sheet-level-up-status')
     })
 
@@ -500,8 +521,8 @@ describe('CharacterSheet inventory integration', () => {
     )
 
     await screen.findByText('Pact Warlock')
-    const replacementOld = screen.getByLabelText('Replace known spell')
-    const replacementNew = screen.getByLabelText('Replacement spell')
+    const replacementOld = screen.getByLabelText('替换已知法术')
+    const replacementNew = screen.getByLabelText('替换后的法术')
     const replacementGrid = replacementOld.closest('.character-sheet-level-up-replacement-grid')
     expect(replacementGrid).toBeInTheDocument()
     expect(replacementOld).toHaveClass('character-sheet-level-up-select')
@@ -513,11 +534,11 @@ describe('CharacterSheet inventory integration', () => {
       target: { value: 'Hellish Rebuke' },
     })
     expect(replacementNew).not.toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Level Up' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '升级' })).toBeDisabled()
     fireEvent.change(replacementNew, {
       target: { value: 'Hex' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Level Up' }))
+    fireEvent.click(screen.getByRole('button', { name: '升级' }))
 
     await waitFor(() => {
       expect(levelUpMock).toHaveBeenCalledWith('char-1', {
@@ -577,16 +598,16 @@ describe('CharacterSheet inventory integration', () => {
     )
 
     await screen.findByText('Growing Warlock')
-    fireEvent.change(screen.getByLabelText('Replace known spell'), {
+    fireEvent.change(screen.getByLabelText('替换已知法术'), {
       target: { value: 'Hellish Rebuke' },
     })
-    fireEvent.change(screen.getByLabelText('Replacement spell'), {
+    fireEvent.change(screen.getByLabelText('替换后的法术'), {
       target: { value: 'Hex' },
     })
-    fireEvent.click(screen.getByLabelText('Learn Hex'))
-    expect(screen.getByRole('button', { name: 'Level Up' })).toBeDisabled()
-    fireEvent.change(screen.getByLabelText('Replace known spell'), { target: { value: '' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Level Up' }))
+    fireEvent.click(screen.getByLabelText('习得 Hex'))
+    expect(screen.getByRole('button', { name: '升级' })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('替换已知法术'), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: '升级' }))
 
     await waitFor(() => {
       expect(levelUpMock).toHaveBeenCalledWith('char-1', {
@@ -656,8 +677,8 @@ describe('CharacterSheet inventory integration', () => {
     )
 
     await screen.findByText('Fiend Warlock')
-    fireEvent.click(screen.getByLabelText('Learn Command'))
-    fireEvent.click(screen.getByRole('button', { name: 'Level Up' }))
+    fireEvent.click(screen.getByLabelText('习得 Command'))
+    fireEvent.click(screen.getByRole('button', { name: '升级' }))
 
     await waitFor(() => {
       expect(levelUpMock).toHaveBeenCalledWith('char-1', {
@@ -697,22 +718,22 @@ describe('CharacterSheet inventory integration', () => {
     )
 
     await screen.findByText(fighter.name)
-    const asiGrid = screen.getByRole('list', { name: 'ASI 0/2' })
+    const asiGrid = screen.getByRole('list', { name: '属性值提升 0/2' })
     expect(asiGrid).toHaveClass('character-sheet-level-up-asi-grid')
     expect(within(asiGrid).getAllByRole('listitem')).toHaveLength(6)
-    const strCard = within(asiGrid).getByRole('listitem', { name: 'STR 16 to 16 selected 0' })
+    const strCard = within(asiGrid).getByRole('listitem', { name: '力量 16 至 16，已分配 0' })
     expect(strCard).toHaveClass('character-sheet-level-up-asi-card')
-    expect(within(strCard).getByText('STR')).toHaveClass('character-sheet-level-up-asi-label')
-    expect(within(strCard).getByText('16 -> 16')).toHaveClass('character-sheet-level-up-asi-projection')
+    expect(within(strCard).getByText('力量')).toHaveClass('character-sheet-level-up-asi-label')
+    expect(within(strCard).getByText('16 → 16')).toHaveClass('character-sheet-level-up-asi-projection')
     expect(within(strCard).getByText('0')).toHaveClass('character-sheet-level-up-asi-count')
-    const increaseStr = within(strCard).getByLabelText('Increase STR')
+    const increaseStr = within(strCard).getByLabelText('提高力量')
     expect(increaseStr).toHaveClass('character-sheet-level-up-asi-stepper')
-    expect(within(strCard).getByLabelText('Decrease STR')).toBeDisabled()
+    expect(within(strCard).getByLabelText('减少力量')).toBeDisabled()
     fireEvent.click(increaseStr)
     expect(within(strCard).getByText('1')).toHaveClass('character-sheet-level-up-asi-count')
-    const conCard = within(asiGrid).getByRole('listitem', { name: 'CON 15 to 15 selected 0' })
-    fireEvent.click(within(conCard).getByLabelText('Increase CON'))
-    fireEvent.click(screen.getByRole('button', { name: 'Level Up' }))
+    const conCard = within(asiGrid).getByRole('listitem', { name: '体质 15 至 15，已分配 0' })
+    fireEvent.click(within(conCard).getByLabelText('提高体质'))
+    fireEvent.click(screen.getByRole('button', { name: '升级' }))
 
     await waitFor(() => {
       expect(levelUpMock).toHaveBeenCalledWith('char-1', {
@@ -765,15 +786,15 @@ describe('CharacterSheet inventory integration', () => {
     expect(screen.getByRole('option', {
       name: /Ritual Caster.*Requires INT or WIS 13/,
     })).toBeDisabled()
-    const featSelect = screen.getByLabelText('Feat choice')
+    const featSelect = screen.getByLabelText('选择专长')
     expect(featSelect).toHaveClass('character-sheet-level-up-select')
     expect(featSelect.closest('.character-sheet-level-up-feat-field')).toBeInTheDocument()
-    fireEvent.click(screen.getByLabelText('Increase STR'))
+    fireEvent.click(screen.getByLabelText('提高力量'))
     fireEvent.change(featSelect, {
       target: { value: 'Tough' },
     })
     expect(screen.getByText('+2 HP per level')).toHaveClass('character-sheet-level-up-feat-note-desc')
-    fireEvent.click(screen.getByRole('button', { name: 'Level Up' }))
+    fireEvent.click(screen.getByRole('button', { name: '升级' }))
 
     await waitFor(() => {
       expect(levelUpMock).toHaveBeenCalledWith('char-1', {
@@ -823,18 +844,18 @@ describe('CharacterSheet inventory integration', () => {
     )
 
     await screen.findByText(fighter.name)
-    fireEvent.change(screen.getByLabelText('Feat choice'), {
+    fireEvent.change(screen.getByLabelText('选择专长'), {
       target: { value: 'Resilient' },
     })
-    expect(screen.getByText('Prerequisite: Choose one ability')).toHaveClass('character-sheet-level-up-feat-note-prereq')
+    expect(screen.getByText('先决条件：Choose one ability')).toHaveClass('character-sheet-level-up-feat-note-prereq')
     expect(screen.getByText('Ability +1 and save proficiency')).toHaveClass('character-sheet-level-up-feat-note-desc')
-    const featAbilitySelect = screen.getByLabelText('Feat ability choice')
+    const featAbilitySelect = screen.getByLabelText('专长关联属性')
     expect(featAbilitySelect).toHaveClass('character-sheet-level-up-select')
     expect(featAbilitySelect.closest('.character-sheet-level-up-feat-ability-label')).toBeInTheDocument()
     fireEvent.change(featAbilitySelect, {
       target: { value: 'dex' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Level Up' }))
+    fireEvent.click(screen.getByRole('button', { name: '升级' }))
 
     await waitFor(() => {
       expect(levelUpMock).toHaveBeenCalledWith('char-1', {
@@ -903,10 +924,10 @@ describe('CharacterSheet inventory integration', () => {
     )
 
     await screen.findByText(fighter.name)
-    fireEvent.change(screen.getByLabelText('Feat choice'), {
+    fireEvent.change(screen.getByLabelText('选择专长'), {
       target: { value: 'Magic Initiate' },
     })
-    expect(screen.getByRole('button', { name: 'Level Up' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '升级' })).toBeDisabled()
     expect(screen.getByRole('group', { name: 'Magic Initiate choices' })).toHaveClass(
       'magic-initiate-choice-fields',
     )
@@ -930,7 +951,7 @@ describe('CharacterSheet inventory integration', () => {
     fireEvent.change(magicSpellSelect, {
       target: { value: 'Shield' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Level Up' }))
+    fireEvent.click(screen.getByRole('button', { name: '升级' }))
 
     await waitFor(() => {
       expect(levelUpMock).toHaveBeenCalledWith('char-1', {
@@ -1018,10 +1039,10 @@ describe('CharacterSheet inventory integration', () => {
     )
 
     await screen.findByText(fighter.name)
-    const levelUpButton = screen.getByRole('button', { name: 'Level Up' })
+    const levelUpButton = screen.getByRole('button', { name: '升级' })
     expect(levelUpButton).toBeDisabled()
-    const subclassSelect = screen.getByLabelText('Subclass choice')
-    const fightingStyleSelect = screen.getByLabelText('Fighting style choice')
+    const subclassSelect = screen.getByLabelText('选择子职业')
+    const fightingStyleSelect = screen.getByLabelText('选择战斗风格')
     expect(subclassSelect).toHaveClass('character-sheet-level-up-select')
     expect(fightingStyleSelect).toHaveClass('character-sheet-level-up-select')
     expect(subclassSelect.closest('.character-sheet-level-up-field')).toBeInTheDocument()
@@ -1033,7 +1054,7 @@ describe('CharacterSheet inventory integration', () => {
     expect(screen.getByText('Battle Master turns superiority dice into tactical techniques.')).toHaveClass('character-sheet-level-up-option-detail')
     fireEvent.change(screen.getByLabelText('战争学徒：工匠工具熟练'), { target: { value: 'weaver' } })
     expect(await screen.findByText('Add superiority die to an attack roll.')).toHaveClass('character-sheet-level-up-choice-description')
-    const maneuvers = screen.getByRole('list', { name: 'Maneuvers 0/3' })
+    const maneuvers = screen.getByRole('list', { name: '战技 0/3' })
     expect(maneuvers).toHaveClass('character-sheet-level-up-choice-list')
     expect(within(maneuvers).getAllByRole('listitem')).toHaveLength(4)
     const precision = within(maneuvers).getByRole('listitem', { name: /Precision Attack/ })
@@ -1043,10 +1064,10 @@ describe('CharacterSheet inventory integration', () => {
       target: { value: 'Defense' },
     })
     expect(screen.getByText('AC +1 while wearing armor.')).toHaveClass('character-sheet-level-up-option-detail')
-    fireEvent.click(await screen.findByLabelText('Learn maneuver Precision Attack'))
+    fireEvent.click(await screen.findByLabelText('习得战技 Precision Attack'))
     expect(precision).toHaveAttribute('data-selected', 'true')
-    fireEvent.click(screen.getByLabelText('Learn maneuver Trip Attack'))
-    fireEvent.click(screen.getByLabelText('Learn maneuver Disarming Attack'))
+    fireEvent.click(screen.getByLabelText('习得战技 Trip Attack'))
+    fireEvent.click(screen.getByLabelText('习得战技 Disarming Attack'))
     expect(levelUpButton).not.toBeDisabled()
     fireEvent.click(levelUpButton)
 
@@ -1074,13 +1095,13 @@ describe('CharacterSheet inventory integration', () => {
     render(<MemoryRouter initialEntries={['/character/char-1']}><Routes>
       <Route path="/character/:characterId" element={<CharacterSheet />} />
     </Routes></MemoryRouter>)
-    fireEvent.click(await screen.findByLabelText('Learn maneuver rally'))
-    fireEvent.click(screen.getByLabelText('Learn maneuver lunging'))
+    fireEvent.click(await screen.findByLabelText('习得战技 rally'))
+    fireEvent.click(screen.getByLabelText('习得战技 lunging'))
     fireEvent.change(screen.getByLabelText('替换的旧战技'), { target: { value: 'trip' } })
-    expect(screen.getByRole('button', { name: 'Level Up' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '升级' })).toBeDisabled()
     fireEvent.change(screen.getByLabelText('替换的新战技'), { target: { value: 'feinting' } })
     expect(within(screen.getByLabelText('替换的新战技')).queryByRole('option', { name: 'rally' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Level Up' }))
+    fireEvent.click(screen.getByRole('button', { name: '升级' }))
     await waitFor(() => expect(levelUpMock).toHaveBeenCalledWith('char-1', expect.objectContaining({
       maneuver_choices: ['rally', 'lunging'], maneuver_replacement: { old_maneuver: 'trip', new_maneuver: 'feinting' },
     })))

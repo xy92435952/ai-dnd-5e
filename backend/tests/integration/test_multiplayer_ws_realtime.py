@@ -3262,7 +3262,7 @@ async def test_multiplayer_spell_confirm_broadcasts_spell_result_details(
         assert spell_roll.status_code == 200, spell_roll.text
         roll_body = spell_roll.json()
         assert roll_body["pending_spell_id"]
-        assert roll_body["damage_dice"] == "3d4+3"
+        assert roll_body["damage_dice"] == "1d4+1"
         assert roll_body["dice_result"]["type"] == "spell_prepare"
         assert roll_body["special_action"] == roll_body["dice_result"]
 
@@ -3281,12 +3281,13 @@ async def test_multiplayer_spell_confirm_broadcasts_spell_result_details(
         assert prepare_update["dice_result"] == roll_body["dice_result"]
         assert prepare_update["special_action"] == roll_body["dice_result"]
         assert prepare_update["dice_result"]["spell_name"] == "魔法飞弹"
-        assert prepare_update["dice_result"]["damage_dice"] == "3d4+3"
+        assert prepare_update["dice_result"]["damage_dice"] == "1d4+1"
         assert prepare_update["dice_result"]["target_count"] == 1
         assert "turn_state" not in prepare_update
 
         before_count = len(guest_ws.sent)
-        combat_server_dice(damage=[1, 2, 3])
+        # All three missiles use the same d4 result.
+        combat_server_dice(damage=[2])
         confirm = await client.post(
             f"/game/combat/{sid}/spell-confirm",
             headers=_h(host["token"]),
@@ -3294,6 +3295,7 @@ async def test_multiplayer_spell_confirm_broadcasts_spell_result_details(
         )
         assert confirm.status_code == 200, confirm.text
         body = confirm.json()
+        assert body["damage"] == 9
 
         update = await _wait_for_event(
             guest_ws,

@@ -36,6 +36,7 @@ import ThirdCasterSpellChoices from '../components/ThirdCasterSpellChoices'
 import { unrestrictedSelection } from '../utils/thirdCaster'
 import { spellReferencesForOptions } from '../utils/spellReferences'
 import { availableSubclassChoices } from '../utils/subclassChoices'
+import { ABILITY_ZH, BACKGROUND_INFO, CLASS_INFO, RACE_INFO } from '../data/dnd5e'
 import { getClassEnKey, subclassSpellDetailsForLevel } from '../utils/characterCreate'
 import {
   buildLevelUpAbilityChoicePlan,
@@ -88,6 +89,24 @@ const ALL_SKILLS = [
   '欺瞒', '恐吓', '表演', '游说',
 ]
 
+const LANGUAGES_ZH = {
+  Common: '通用语', Dwarvish: '矮人语', Elvish: '精灵语', Giant: '巨人语',
+  Gnomish: '侏儒语', Goblin: '地精语', Halfling: '半身人语', Orc: '兽人语',
+  Abyssal: '深渊语', Celestial: '天界语', Draconic: '龙语', 'Deep Speech': '深潜语',
+  Infernal: '炼狱语', Primordial: '原初语', Sylvan: '木族语', Undercommon: '地底通用语',
+  Druidic: '德鲁伊语', "Thieves' Cant": '盗贼黑话',
+}
+const FIGHTING_STYLES_ZH = {
+  Archery: '箭术', Defense: '防御', Dueling: '决斗',
+  'Great Weapon Fighting': '巨武器战斗', Protection: '守护', 'Two-Weapon Fighting': '双武器战斗',
+}
+const PREPARATION_ZH = { prepared: '准备施法', known: '已知法术', spellbook: '法术书', pact: '契约魔法' }
+const CASTER_ZH = { full: '全施法者', half: '半施法者', third: '三分之一施法者', pact: '契约魔法', martial: '非施法者' }
+const TOOLS_ZH = { 'Thieves Tools': '盗贼工具', "Thieves' Tools": '盗贼工具' }
+const classLabel = value => CLASS_INFO[getClassEnKey(value)]?.zh || value
+const subclassLabel = (value, characterClass) => CLASS_INFO[getClassEnKey(characterClass)]?.subclasses
+  ?.find(subclass => subclass.name.toLowerCase() === value?.toLowerCase())?.zh || value
+
 const LEVEL_UP_DESCRIPTION_KEYS = ['desc', 'description', 'summary', 'effect', 'details', 'text']
 const subscribeCharacterCommand = callback => {
   window.addEventListener('character-command-change', callback)
@@ -96,9 +115,7 @@ const subscribeCharacterCommand = callback => {
 
 function levelUpOptionLabel(option, fallback = '') {
   if (typeof option === 'string') return option
-  const primary = option?.label || option?.name || option?.id || fallback
-  const secondary = option?.zh && option.zh !== primary ? option.zh : ''
-  return secondary ? `${primary} - ${secondary}` : primary
+  return option?.zh || option?.label || option?.name || option?.id || fallback
 }
 
 function levelUpOptionDescription(option) {
@@ -339,7 +356,7 @@ export default function CharacterSheet() {
       const result = await charactersApi.levelUp(char.id, payload)
       if (result?.character_snapshot || result?.character) setChar(result.character_snapshot || result.character)
       resetLevelUpSelections()
-      setLevelUpNotice('Level up complete')
+      setLevelUpNotice('升级完成')
     } catch (e) {
       setError(e.message)
     } finally {
@@ -456,13 +473,13 @@ export default function CharacterSheet() {
             <div className="character-sheet-identity-body">
               <div className="display-title character-sheet-name">{char.name}</div>
               <div className="eyebrow character-sheet-identity-meta">
-                {char.race} · {char.char_class} · Lv{char.level}
+                {RACE_INFO[char.race]?.zh || char.race} · {classLabel(char.char_class)} · {char.level} 级
                 {' · '}{genderLabel(char)}
-                {char.subclass && ` · ${char.subclass}`}
+                {char.subclass && ` · ${subclassLabel(char.subclass, char.char_class)}`}
               </div>
               {char.background && (
                 <p className="character-sheet-background">
-                  {char.background}
+                  {BACKGROUND_INFO[char.background]?.zh || char.background}
                   {char.alignment && ` · ${char.alignment}`}
                 </p>
               )}
@@ -789,7 +806,7 @@ export default function CharacterSheet() {
             {char.fighting_style && (
               <FeatureTag
                 label="战斗风格"
-                value={char.fighting_style}
+                value={FIGHTING_STYLES_ZH[char.fighting_style] || char.fighting_style}
                 tone="red"
               />
             )}
@@ -797,21 +814,22 @@ export default function CharacterSheet() {
               <FeatureTag
                 key={i}
                 label="专长"
-                value={typeof f === 'string' ? f : f.name}
+                value={f.zh || characterOptions?.feats?.[typeof f === 'string' ? f : f.name]?.zh
+                  || (typeof f === 'string' ? f : f.name)}
                 tone="gold"
               />
             ))}
             {char.subclass && (
               <FeatureTag
                 label="子职业"
-                value={char.subclass}
+                value={subclassLabel(char.subclass, char.char_class)}
                 tone="arcane"
               />
             )}
             {derived.caster_type && (
               <FeatureTag
                 label="施法类型"
-                value={derived.caster_type}
+                value={CASTER_ZH[derived.caster_type] || PREPARATION_ZH[derived.caster_type] || derived.caster_type}
                 tone="blue"
               />
             )}
@@ -832,14 +850,14 @@ export default function CharacterSheet() {
                     key={l}
                     className="tag tag-info character-sheet-proficiency-tag"
                     role="listitem"
-                    aria-label={l}
+                    aria-label={LANGUAGES_ZH[l] || l}
                   >
-                    {l}
+                    {LANGUAGES_ZH[l] || l}
                   </span>
                 ))}
               </div>
             ) : (
-              <p className="character-sheet-empty-note">Common</p>
+              <p className="character-sheet-empty-note">通用语</p>
             )}
           </section>
           <section className="panel character-sheet-proficiency-panel" aria-label="工具熟练">
@@ -851,9 +869,9 @@ export default function CharacterSheet() {
                     key={t}
                     className="tag tag-info character-sheet-proficiency-tag"
                     role="listitem"
-                    aria-label={t}
+                    aria-label={TOOLS_ZH[t] || t}
                   >
-                    {t}
+                    {TOOLS_ZH[t] || t}
                   </span>
                 ))}
               </div>
@@ -1005,9 +1023,9 @@ function LevelUpPanel({
   return (
     <section
       className="panel character-sheet-level-up-panel"
-      aria-label={`Level Up ${plan.currentLevel} to ${plan.nextLevel}`}
+      aria-label={`角色升级 ${plan.currentLevel} 级至 ${plan.nextLevel} 级`}
     >
-      <SectionTitle>Level Up</SectionTitle>
+      <SectionTitle>角色升级</SectionTitle>
       {spellPlan?.identityError && <p role="alert">{spellPlan.identityError}</p>}
       {advancement?.mode === 'milestone' && <p role="status">
         {advancement.available ? `已获得成长里程碑，可成长至 ${advancement.level_cap} 级。`
@@ -1020,12 +1038,13 @@ function LevelUpPanel({
         <div className="character-sheet-level-up-summary">
           <p
             className="character-sheet-level-up-level"
-            aria-label={`Level ${plan.currentLevel} to Level ${plan.nextLevel}`}
+            aria-label={`${plan.currentLevel} 级至 ${plan.nextLevel} 级`}
           >
-            Lv{plan.currentLevel} -&gt; Lv{plan.nextLevel}
+            {plan.currentLevel} 级 → {plan.nextLevel} 级
           </p>
           <p className="character-sheet-level-up-class">
-            {plan.classKey || 'Class'}{spellPlan?.preparationType ? ` / ${spellPlan.preparationType}` : ''}
+            {classLabel(plan.classKey) || '职业'}
+            {spellPlan?.preparationType && ` · ${PREPARATION_ZH[spellPlan.preparationType] || spellPlan.preparationType}`}
           </p>
         </div>
         <button
@@ -1034,17 +1053,17 @@ function LevelUpPanel({
           onClick={onLevelUp}
           disabled={busy || blocked || !canSubmitLevelUp}
         >
-          {busy ? 'Leveling...' : 'Level Up'}
+          {busy ? '正在升级…' : '升级'}
         </button>
       </div>
 
       {hasSubclassChoices && (
         <div className="character-sheet-level-up-field">
           <label className="character-sheet-level-up-label">
-            Subclass
+            子职业
             <select
               className="character-sheet-level-up-select"
-              aria-label="Subclass choice"
+              aria-label="选择子职业"
               value={selections.subclassName}
               onChange={(event) => onSelectionChange(prev => ({
                 ...prev,
@@ -1054,9 +1073,9 @@ function LevelUpPanel({
                 maneuvers: event.target.value === 'Battle Master' ? prev.maneuvers : [],
               }))}
             >
-              <option value="">Choose subclass</option>
+              <option value="">请选择子职业</option>
               {subclassPlan.subclassOptions.map(option => (
-                <option key={option.name} value={option.name}>{levelUpOptionLabel(option, option.name)}</option>
+                <option key={option.name} value={option.name}>{option.zh || subclassLabel(option.name, plan.classKey)}</option>
               ))}
             </select>
           </label>
@@ -1070,20 +1089,20 @@ function LevelUpPanel({
       {hasFightingStyleChoices && (
         <div className="character-sheet-level-up-field">
           <label className="character-sheet-level-up-label">
-            Fighting Style
+            战斗风格
             <select
               className="character-sheet-level-up-select"
-              aria-label="Fighting style choice"
+              aria-label="选择战斗风格"
               value={selections.fightingStyleName}
               onChange={(event) => onSelectionChange(prev => ({
                 ...prev,
                 fightingStyleName: event.target.value,
               }))}
             >
-              <option value="">Choose style</option>
+              <option value="">请选择战斗风格</option>
               {fightingStylePlan.styleOptions.map(style => (
                 <option key={style.name} value={style.name}>
-                  {style.zh ? `${style.name} - ${style.zh}` : style.name}
+                  {style.zh || FIGHTING_STYLES_ZH[style.name] || style.name}
                 </option>
               ))}
             </select>
@@ -1102,11 +1121,11 @@ function LevelUpPanel({
         onChange={magicalSecrets => onSelectionChange(prev => ({ ...prev, magicalSecrets }))} />
       {hasManeuverChoices && (
         <LevelUpChoiceGroup
-          title={`Maneuvers ${selectedManeuverCount}/${maneuverPlan.requiredChoices}`}
+          title={`战技 ${selectedManeuverCount}/${maneuverPlan.requiredChoices}`}
           values={maneuverPlan.maneuverOptions}
           selected={selections.maneuvers}
           onToggle={(value) => onToggleManeuver(value, maneuverPlan.requiredChoices)}
-          labelPrefix="Learn maneuver"
+          labelPrefix="习得战技"
         />
       )}
 
@@ -1132,12 +1151,12 @@ function LevelUpPanel({
       {hasAbilityChoices && (
         <div className="character-sheet-level-up-asi-group">
           <p className="character-sheet-level-up-asi-title">
-            ASI {selectedAbilityTotal}/{abilityPlan.abilityCapacity}
+            属性值提升 {selectedAbilityTotal}/{abilityPlan.abilityCapacity}
           </p>
           <div
             className="character-sheet-level-up-asi-grid"
             role="list"
-            aria-label={`ASI ${selectedAbilityTotal}/${abilityPlan.abilityCapacity}`}
+            aria-label={`属性值提升 ${selectedAbilityTotal}/${abilityPlan.abilityCapacity}`}
           >
             {Object.entries(ABILITY_LABELS).map(([ability, label]) => {
               const option = abilityPlan.abilityOptions?.[ability] || { score: 10, maxIncrease: 0 }
@@ -1148,20 +1167,20 @@ function LevelUpPanel({
                   key={ability}
                   className="character-sheet-level-up-asi-card"
                   role="listitem"
-                  aria-label={`${label.en} ${option.score} to ${option.score + selected} selected ${selected}`}
+                  aria-label={`${label.zh} ${option.score} 至 ${option.score + selected}，已分配 ${selected}`}
                 >
                   <div className="character-sheet-level-up-asi-copy">
                     <p className="character-sheet-level-up-asi-label">
-                      {label.en}
+                      {label.zh}
                     </p>
                     <p className="character-sheet-level-up-asi-projection">
-                      {option.score} -&gt; {option.score + selected}
+                      {option.score} → {option.score + selected}
                     </p>
                   </div>
                   <div className="character-sheet-level-up-asi-controls">
                     <button
                       type="button"
-                      aria-label={`Decrease ${label.en}`}
+                      aria-label={`减少${label.zh}`}
                       className="btn-ghost character-sheet-level-up-asi-stepper"
                       onClick={() => onAdjustAbility(ability, -1)}
                       disabled={selected <= 0}
@@ -1173,7 +1192,7 @@ function LevelUpPanel({
                     </span>
                     <button
                       type="button"
-                      aria-label={`Increase ${label.en}`}
+                      aria-label={`提高${label.zh}`}
                       className="btn-ghost character-sheet-level-up-asi-stepper"
                       onClick={() => onAdjustAbility(ability, 1)}
                       disabled={!canIncrease}
@@ -1191,10 +1210,10 @@ function LevelUpPanel({
       {hasFeatChoices && (
         <div className="character-sheet-level-up-field character-sheet-level-up-feat-field">
           <label className="character-sheet-level-up-label">
-            Feat
+            专长
             <select
               className="character-sheet-level-up-select"
-              aria-label="Feat choice"
+              aria-label="选择专长"
               value={selections.featName}
               onChange={(event) => {
                 const magicInitiateChoice = featRequiresMagicInitiateChoices({ name: event.target.value })
@@ -1214,10 +1233,10 @@ function LevelUpPanel({
                 }))
               }}
             >
-              <option value="">No feat</option>
+              <option value="">不选择专长</option>
               {featPlan.featOptions.map(feat => (
                 <option key={feat.name} value={feat.name} disabled={Boolean(feat.unavailableReason)}>
-                  {feat.zh ? `${feat.name} - ${feat.zh}` : feat.name}
+                  {feat.zh || feat.name}
                   {feat.unavailableReason ? ` (${feat.unavailableReason})` : ''}
                 </option>
               ))}
@@ -1225,7 +1244,7 @@ function LevelUpPanel({
           </label>
           {selectedFeat?.prereq && (
             <p className="character-sheet-level-up-feat-note character-sheet-level-up-feat-note-prereq">
-              Prerequisite: {selectedFeat.prereq}
+              先决条件：{selectedFeat.prereq}
             </p>
           )}
           {selectedFeat?.unavailableReason && (
@@ -1235,10 +1254,10 @@ function LevelUpPanel({
           )}
           {selectedFeatRequiresAbility && (
             <label className="character-sheet-level-up-label character-sheet-level-up-feat-ability-label">
-              Ability
+              属性
               <select
                 className="character-sheet-level-up-select"
-                aria-label="Feat ability choice"
+                aria-label="专长关联属性"
                 value={normalizeFeatAbility(selections.featAbility)}
                 onChange={(event) => onSelectionChange(prev => ({
                   ...prev,
@@ -1246,7 +1265,7 @@ function LevelUpPanel({
                 }))}
               >
                 {FEAT_ABILITY_OPTIONS.map(option => (
-                  <option key={option.value} value={option.value}>{option.label}</option>
+                  <option key={option.value} value={option.value}>{ABILITY_ZH[option.value] || option.label}</option>
                 ))}
               </select>
             </label>
@@ -1301,21 +1320,21 @@ function LevelUpPanel({
       <GrantedSubclassSpells spells={spellPlan?.rangerGrants || []} label="升级额外学会的法术" />
       {hasSpellChoices && (
         <LevelUpChoiceGroup
-          title={`Spells ${selectedSpellCount}/${spellPlan.spellCapacity}`}
+          title={`法术 ${selectedSpellCount}/${spellPlan.spellCapacity}`}
           values={spellPlan.spellOptions}
           selected={selections.spells}
           onToggle={(value) => onToggleChoice('spell', value, spellPlan.spellCapacity)}
-          labelPrefix="Learn"
+          labelPrefix="习得"
         />
       )}
 
       {hasCantripChoices && (
         <LevelUpChoiceGroup
-          title={`Cantrips ${selectedCantripCount}/${spellPlan.cantripCapacity}`}
+          title={`戏法 ${selectedCantripCount}/${spellPlan.cantripCapacity}`}
           values={spellPlan.cantripOptions}
           selected={selections.cantrips}
           onToggle={(value) => onToggleChoice('cantrip', value, spellPlan.cantripCapacity)}
-          labelPrefix="Learn cantrip"
+          labelPrefix="习得戏法"
         />
       )}
 
@@ -1326,10 +1345,10 @@ function LevelUpPanel({
       {hasReplacementChoices && (
         <div className="character-sheet-level-up-replacement-grid">
           <label className="character-sheet-level-up-label character-sheet-level-up-replacement-label">
-            Replace known spell
+            替换已知法术
             <select
               className="character-sheet-level-up-select"
-              aria-label="Replace known spell"
+              aria-label="替换已知法术"
               value={selections.replacementOld}
               onChange={(event) => onSelectionChange(prev => ({
                 ...prev,
@@ -1337,17 +1356,17 @@ function LevelUpPanel({
                 replacementNew: '',
               }))}
             >
-              <option value="">None</option>
+              <option value="">保留现有法术</option>
               {spellPlan.replacementKnownOptions.map(spell => (
                 <option key={spell} value={spell}>{spellPlan.replacementLabels?.[spell] || spell}</option>
               ))}
             </select>
           </label>
           <label className="character-sheet-level-up-label character-sheet-level-up-replacement-label">
-            Replacement spell
+            替换后的法术
             <select
               className="character-sheet-level-up-select"
-              aria-label="Replacement spell"
+              aria-label="替换后的法术"
               value={selections.replacementNew}
               onChange={(event) => onSelectionChange(prev => ({
                 ...prev,
@@ -1355,7 +1374,7 @@ function LevelUpPanel({
               }))}
               disabled={!selections.replacementOld}
             >
-              <option value="">None</option>
+              <option value="">请选择新法术</option>
               {replacementNewOptions.map(spell => (
                 <option key={spell} value={spell}>{spell}</option>
               ))}

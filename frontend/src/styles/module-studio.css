@@ -8,6 +8,7 @@
   width: min(1260px, 100%);
   margin-inline: auto;
   padding: clamp(12px, 3vw, 38px);
+  padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px));
   box-sizing: border-box;
 }
 

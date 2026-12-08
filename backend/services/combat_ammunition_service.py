@@ -148,6 +148,7 @@ def choose_attack_weapon(
     *,
     is_ranged: bool,
     weapon_name: str | None = None,
+    require_available: bool = False,
 ) -> dict[str, Any] | None:
     weapons = list((equipment or {}).get("weapons", []))
     selected = _select_attack_weapon_index(
@@ -155,7 +156,7 @@ def choose_attack_weapon(
         is_ranged=is_ranged,
         weapon_name=weapon_name,
     )
-    if selected is None:
+    if selected is None or (require_available and not _has_available_resource(selected[1])):
         return None
     return dict(selected[1])
 

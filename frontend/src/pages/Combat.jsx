@@ -635,7 +635,9 @@ export default function Combat() {
         selectedPropId={selectedPropId}
         onSelectProp={selectTacticalProp}
         propPanel={selectedProp && <CombatPropPanel key={selectedProp.id} prop={selectedProp} props={interactiveProps}
-          origin={entityPositions[recoveryCharacterId]} isRanged={isRanged} isBusy={isProcessing} canAct={canUseTactical}
+          origin={entityPositions[recoveryCharacterId]} gridData={combat.grid_data}
+          attackRanges={controlledCharacter?.derived?.prop_attack_ranges}
+          isRanged={isRanged} isBusy={isProcessing} canAct={canUseTactical}
           onSelect={selectTacticalProp} onClose={() => setSelectedPropId(null)}
           onSubmit={intent => tactical.submit('prop', intent)} />}
         parleyControls={<CombatParleyControls entity={selectedTargetEntity} canAct={canUseTactical}

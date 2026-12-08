@@ -64,6 +64,22 @@ describe('combat tactical context', () => {
     expect(context.counts).toMatchObject({ cover: 1, difficult: 1, hazard: 1, objective: 1 })
   })
 
+  it('localizes default tactical feature labels and keeps authored wording', () => {
+    const template = {
+      objectives: ['Secure the area and survive the threat', '保卫祭坛'],
+      terrain: ['open ground', { label: 'difficult terrain' }],
+      cover: ['low cover', 'scattered cover', 'low walls'],
+      hazards: ['triggered trap', { name: 'unstable energy' }],
+    }
+    const context = buildCombatTacticalContext({ combat: { grid_data: { _encounter_template: template } } })
+    expect(context.objectives).toEqual(['肃清区域并在威胁下生还', '保卫祭坛'])
+    expect(context.terrain).toEqual(['开阔地面', '困难地形'])
+    expect(context.cover).toEqual(['低矮掩体', '散落掩体', '矮墙'])
+    expect(context.hazards).toEqual(['触发陷阱', '不稳定能量'])
+    expect(context.detailGroups.find(group => group.key === 'cover').title).toBe('低矮掩体 / 散落掩体 / 矮墙')
+    expect(template.terrain[0]).toBe('open ground')
+  })
+
   it('formats tactical role labels and player-facing hints', () => {
     expect(formatTacticalRole('skirmisher')).toBe('游击')
     expect(formatTacticalRole('defender')).toBe('防卫')

@@ -21,7 +21,9 @@ export function buildCombatTacticalContext({ combat, session } = {}) {
   const roleSummary = summarizeRoleCounts(enemyRoles)
   const detailGroups = buildDetailGroups({ objectives, terrain, cover, hazards, counts, roleSummary })
 
-  const title = String(template.name || session?.module_name || 'Encounter')
+  const title = template.location_name && template.name === `${template.location_name} Encounter`
+    ? `${template.location_name}遭遇战`
+    : String(template.name || session?.module_name || '遭遇战')
   const difficulty = String(encounterBalance.difficulty || templateBalance.estimated_difficulty || '')
   const environmentPressure = String(templateBalance.environment_pressure?.pressure || '')
   const environmentAdjustedDifficulty = String(templateBalance.environment_adjusted_difficulty || '')
@@ -115,20 +117,32 @@ function detailGroup(key, label, items = [], count = 0, fallback = '') {
   }
 }
 
+const FEATURE_NAMES = {
+  'secure the area and survive the threat': '肃清区域并在威胁下生还',
+  'open ground': '开阔地面',
+  'difficult terrain': '困难地形',
+  'low cover': '低矮掩体',
+  'scattered cover': '散落掩体',
+  'low walls': '矮墙',
+  'triggered trap': '触发陷阱',
+  'unstable energy': '不稳定能量',
+}
+
 function featureLabel(value) {
-  if (typeof value === 'string') return value.trim()
-  if (!value || typeof value !== 'object') return ''
-  return String(
-    value.label
-    || value.name
-    || value.description
-    || value.terrain
-    || value.type
-    || value.kind
-    || value.category
-    || value.cover_level
-    || '',
-  ).trim()
+  const fields = value && typeof value === 'object' ? value : {}
+  const label = String(typeof value === 'string' ? value : (
+    fields.label
+    || fields.name
+    || fields.description
+    || fields.terrain
+    || fields.type
+    || fields.kind
+    || fields.category
+    || fields.cover_level
+    || ''
+  )).trim()
+  const key = label.toLowerCase().replace(/\.$/, '')
+  return Object.hasOwn(FEATURE_NAMES, key) ? FEATURE_NAMES[key] : label
 }
 
 function enemyRoleEntries(values) {

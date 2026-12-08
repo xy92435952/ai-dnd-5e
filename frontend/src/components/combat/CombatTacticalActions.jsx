@@ -6,9 +6,23 @@ const triggerLabels = { brazier: '踢翻火盆', chandelier: '解开吊灯绳索
 const directions = [['n', '北'], ['ne', '东北'], ['e', '东'], ['se', '东南'], ['s', '南'], ['sw', '西南'], ['w', '西'], ['nw', '西北']]
 const breakdownLabels = { base: '基础', wisdom: '感知', challenge: '强度', injury: '伤势', pressure: '战况', resolve: '满血士气' }
 
-export function CombatPropPanel({ prop, props, origin, isRanged, isBusy, canAct, onSelect, onClose, onSubmit }) {
+function propAttackRangeHint({ prop, origin, gridData, isRanged, horizontalFt, attackRanges }) {
+  if (!origin) return '角色当前不在战场上'
+  const { melee_reach_ft: reach = 5, ranged_max_ft: rangedMax } = attackRanges || {}
+  if (isRanged && !rangedMax) return '没有可用的远程武器'
+  const tile = gridData?.[`${prop.x}_${prop.y}`]
+  const targetHeight = prop.kind === 'chandelier' && !isRanged
+    ? ([tile?.z, tile?.z_ft, tile?.elevation_ft, tile?.height_ft].find(Number.isFinite) ?? 0)
+    : (prop.z_ft ?? 0)
+  const distance = Math.max(horizontalFt, Math.abs((origin.z ?? 0) - targetHeight))
+  if (isRanged) return distance > rangedMax ? `超出远程武器射程（最远 ${rangedMax} 尺）` : ''
+  return distance > reach ? `超出近战触及范围（需 ${reach} 尺内），请先靠近或切换远程` : ''
+}
+
+export function CombatPropPanel({ prop, props, origin, gridData, attackRanges, isRanged, isBusy, canAct, onSelect, onClose, onSubmit }) {
   const [direction, setDirection] = useState('')
-  const adjacent = origin && Math.max(Math.abs(origin.x - prop.x), Math.abs(origin.y - prop.y)) <= 1
+  const horizontalFt = origin ? 5 * Math.max(Math.abs(origin.x - prop.x), Math.abs(origin.y - prop.y)) : Infinity
+  const attackHint = propAttackRangeHint({ prop, origin, gridData, isRanged, horizontalFt, attackRanges })
   const interactions = prop.available_interactions || []
   return <div className="target-card-wrap">
     <section className="target-card combat-prop-panel" aria-label={`环境物件 ${prop.label}`}>
@@ -31,8 +45,9 @@ export function CombatPropPanel({ prop, props, origin, isRanged, isBusy, canAct,
           const attack = interaction === 'attack'
           const label = attack ? (isRanged ? `射击${prop.label}` : `攻击${prop.label}`)
             : interaction === 'sabotage' ? '禁用警钟' : triggerLabels[prop.kind]
-          return <button key={interaction} type="button" disabled={isBusy || !canAct || (!attack && !adjacent)}
-            title={!attack && !adjacent ? '需要相邻 5 尺' : '消耗一个标准动作'}
+          const rangeHint = attack ? attackHint : horizontalFt > 5 ? '需要相邻 5 尺' : ''
+          return <button key={interaction} type="button" disabled={isBusy || !canAct || Boolean(rangeHint)}
+            title={rangeHint || '消耗一个标准动作'}
             onClick={() => onSubmit({ prop_id: prop.id, interaction,
               ...(attack && isRanged ? { is_ranged: true } : {}),
               ...(!attack && direction ? { direction } : {}),

@@ -58,6 +58,7 @@ export default function SessionChronicleModal({ sessionId, onClose }) {
   }
 
   const hasEligible = chronicle?.party_honors.some(honor => honor.can_commemorate && !honor.already_commemorated)
+  const showEngravedStatus = !hasEligible && chronicle?.party_honors.some(honor => honor.already_commemorated)
   return (
     <dialog ref={dialog} className="session-chronicle" aria-labelledby={titleId}
       onCancel={event => { event.preventDefault(); onClose() }}>
@@ -113,7 +114,7 @@ export default function SessionChronicleModal({ sessionId, onClose }) {
           </div>
           <footer className="chronicle-actions">
             <button className="btn-gold" type="button" disabled={!hasEligible || Boolean(busy)} onClick={commemorate}>
-              {busy === 'save' ? '铭刻中…' : '铭刻头衔与伤疤至人物志'}
+              {busy === 'save' ? '铭刻中…' : showEngravedStatus ? '✓ 已铭刻至人物志' : '铭刻头衔与伤疤至人物志'}
             </button>
             <button className="btn-ghost" type="button" disabled={Boolean(busy)} onClick={exportPoster}>
               {busy === 'png' ? '正在绘制…' : '导出暗金画报 PNG'}

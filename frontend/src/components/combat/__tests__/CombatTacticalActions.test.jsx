@@ -24,6 +24,51 @@ describe('combat tactical actions', () => {
     expect(onOpenProps).toHaveBeenCalledOnce()
   })
 
+  it('guards melee reach and ranged availability before submitting an attack', () => {
+    const onSubmit = vi.fn()
+    const prop = { id: 'barrel', kind: 'oil_barrel', label: '易燃油桶', state: 'intact', x: 4, y: 2,
+      hp_current: 10, hp_max: 10, ac: 11, available_interactions: ['trigger', 'attack'] }
+    const common = { prop, props: [prop], canAct: true, onSubmit }
+    const origin = { x: 1, y: 2 }
+    const view = render(<CombatPropPanel {...common} origin={origin} />)
+    const melee = screen.getByRole('button', { name: '攻击易燃油桶' })
+    expect(melee).toBeDisabled()
+    expect(melee).toHaveAttribute('title', expect.stringContaining('需 5 尺内'))
+    expect(screen.getByRole('button', { name: '引爆油桶' })).toHaveAttribute('title', '需要相邻 5 尺')
+    fireEvent.click(melee)
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    view.rerender(<CombatPropPanel {...common} origin={origin} isRanged />)
+    const ranged = screen.getByRole('button', { name: '射击易燃油桶' })
+    expect(ranged).toBeDisabled()
+    expect(ranged).toHaveAttribute('title', '没有可用的远程武器')
+    view.rerender(<CombatPropPanel {...common} origin={origin} isRanged attackRanges={{ ranged_max_ft: 10 }} />)
+    expect(ranged).toBeDisabled()
+    expect(ranged).toHaveAttribute('title', '超出远程武器射程（最远 10 尺）')
+    view.rerender(<CombatPropPanel {...common} origin={origin} isRanged attackRanges={{ ranged_max_ft: 15 }} />)
+    expect(ranged).toBeEnabled()
+    fireEvent.click(ranged)
+    expect(onSubmit).toHaveBeenLastCalledWith({ prop_id: 'barrel', interaction: 'attack', is_ranged: true })
+
+    view.rerender(<CombatPropPanel {...common} origin={{ x: 2, y: 2 }} attackRanges={{ melee_reach_ft: 10 }} />)
+    expect(screen.getByRole('button', { name: '攻击易燃油桶' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: '引爆油桶' })).toBeDisabled()
+    view.rerender(<CombatPropPanel {...common} origin={{ x: 3, y: 2 }} />)
+    expect(screen.getByRole('button', { name: '攻击易燃油桶' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: '引爆油桶' })).toBeEnabled()
+  })
+
+  it('uses the chandelier anchor for melee and the hanging height for ranged attacks', () => {
+    const prop = { id: 'lamp', kind: 'chandelier', label: '吊灯', x: 3, y: 2, z_ft: 20,
+      available_interactions: ['attack'] }
+    const common = { prop, props: [prop], origin: { x: 2, y: 2, z: 5 }, canAct: true,
+      gridData: { '3_2': { elevation_ft: 5 } }, attackRanges: { melee_reach_ft: 5, ranged_max_ft: 10 } }
+    const view = render(<CombatPropPanel {...common} />)
+    expect(screen.getByRole('button', { name: '攻击吊灯' })).toBeEnabled()
+    view.rerender(<CombatPropPanel {...common} isRanged />)
+    expect(screen.getByRole('button', { name: '射击吊灯' })).toBeDisabled()
+  })
+
   it('submits only the prop intent and shows the parley die and DC breakdown', () => {
     const onSubmit = vi.fn()
     const prop = { id: 'brazier', kind: 'brazier', label: '火盆', state: 'intact', x: 2, y: 1, ac: 11,

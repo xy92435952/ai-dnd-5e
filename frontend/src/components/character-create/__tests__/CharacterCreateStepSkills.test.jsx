@@ -35,7 +35,7 @@ describe('CharacterCreateStepSkillsGrid', () => {
 
     render(
       <CharacterCreateStepSkillsGrid
-        skillConfig={{ count: 1, options: ['运动', '察觉'] }}
+        skillConfig={{ count: 1, options: ['运动', '察觉', '洞悉', '洞察'] }}
         chosenSkills={['运动']}
         toggleSkill={toggleSkill}
         openModal={openModal}
@@ -61,6 +61,11 @@ describe('CharacterCreateStepSkillsGrid', () => {
     expect(detailButton).toHaveClass('create-skills-info-button')
     fireEvent.click(detailButton)
     expect(openModal).toHaveBeenCalledWith('skill', '察觉')
+    for (const name of ['洞悉', '洞察']) {
+      const card = within(list).getByRole('listitem', { name: `${name} 感知` })
+      fireEvent.click(within(card).getByRole('button', { name: `${name} details` }))
+      expect(openModal).toHaveBeenLastCalledWith('skill', name)
+    }
     expect(toggleSkill).toHaveBeenCalledTimes(1)
   })
 })
