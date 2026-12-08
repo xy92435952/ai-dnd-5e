@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AUDIO_STORAGE_KEY, createGameAudio } from './gameAudio'
+import { AUDIO_STORAGE_KEY, createGameAudio, voicePlaybackAllowed } from './gameAudio'
 import { MUSIC_PLAYLISTS } from './musicCatalog'
 
 let engines = []
@@ -135,6 +135,37 @@ describe('optional game audio', () => {
     for (let i = 0; i < 8; i++) { vi.advanceTimersByTime(100); engine.play('hit') }
     expect(media[0].pause).toHaveBeenCalled()
   })
+  it('defaults speech off and remembers its own preferences across engine instances', async () => {
+    const { engine, media } = setup()
+    expect(engine.getSnapshot()).toMatchObject({ voiceEnabled: false, voiceVolume: 0.8 })
+    expect(voicePlaybackAllowed(engine.getSnapshot())).toBe(false)
+    engine.setScene('dialogue', 'explore')
+    engine.unlock()
+    await settle()
+    engine.play('hit')
+    const music = media[0]
+    const effect = media.at(-1)
+    const initial = engine.getSnapshot()
+    const musicVolume = music.volume
+    const effectVolume = effect.volume
+    const playCalls = music.play.mock.calls.length
+    const pauseCalls = music.pause.mock.calls.length
+    engine.configure({ voiceEnabled: true, voiceVolume: 0.37 })
+    expect(voicePlaybackAllowed(engine.getSnapshot())).toBe(true)
+    expect(engine.getSnapshot()).toMatchObject({ musicVolume: initial.musicVolume, sfxVolume: initial.sfxVolume })
+    expect(music.volume).toBe(musicVolume)
+    expect(effect.volume).toBe(effectVolume)
+    expect(music.play).toHaveBeenCalledTimes(playCalls)
+    expect(music.pause).toHaveBeenCalledTimes(pauseCalls)
+    const restored = setup().engine
+    expect(restored.getSnapshot()).toMatchObject({ voiceEnabled: true, voiceVolume: 0.37 })
+    restored.configure({ voiceVolume: 0 })
+    expect(voicePlaybackAllowed(restored.getSnapshot())).toBe(false)
+    restored.configure({ muted: true, voiceVolume: 1.5 })
+    expect(restored.getSnapshot().voiceVolume).toBe(1)
+    expect(voicePlaybackAllowed(restored.getSnapshot())).toBe(false)
+  })
+
   it('contains unavailable storage and sanitizes saved settings', () => {
     localStorage.setItem(AUDIO_STORAGE_KEY, JSON.stringify({ musicVolume: -4, sfxVolume: 8, muted: 'false' }))
     expect(setup().engine.getSnapshot()).toMatchObject({ musicVolume: 0, sfxVolume: 1, muted: false })

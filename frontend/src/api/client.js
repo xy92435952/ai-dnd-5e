@@ -57,6 +57,12 @@ export const authApi = {
     api.post('/auth/login', { username, password }),
 }
 
+export const ttsApi = {
+  capabilities: () => api.get('/tts/capabilities', { timeout: 10000 }),
+  synthesize: (text, role, signal) => api.post('/tts/synthesize', { text, role },
+    { signal, responseType: 'blob', timeout: 30000 }),
+}
+
 // ── 模组 ──────────────────────────────────────────────────
 export const modulesApi = {
   compileStudio: data => api.post('/modules/studio/compile', data),

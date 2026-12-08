@@ -17831,6 +17831,88 @@
         "title": "SubmitGroupActionRequest",
         "type": "object"
       },
+      "TTSCapabilitiesResponse": {
+        "properties": {
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "max_chars": {
+            "title": "Max Chars",
+            "type": "integer"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "voices": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "enum": [
+                "dm",
+                "npc",
+                "companion",
+                "whisper"
+              ]
+            },
+            "title": "Voices",
+            "type": "object"
+          }
+        },
+        "required": [
+          "enabled",
+          "configured",
+          "provider",
+          "voices",
+          "max_chars"
+        ],
+        "title": "TTSCapabilitiesResponse",
+        "type": "object"
+      },
+      "TTSSynthesizeRequest": {
+        "properties": {
+          "role": {
+            "default": "dm",
+            "enum": [
+              "dm",
+              "npc",
+              "companion",
+              "whisper"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 600,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "voice": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "TTSSynthesizeRequest",
+        "type": "object"
+      },
       "TactileSearch": {
         "additionalProperties": false,
         "properties": {
@@ -27077,6 +27159,96 @@
         "summary": "Retry Portrait",
         "tags": [
           "portrait-generation"
+        ]
+      }
+    },
+    "/tts/capabilities": {
+      "get": {
+        "operationId": "get_capabilities_tts_capabilities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TTSCapabilitiesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Capabilities",
+        "tags": [
+          "tts"
+        ]
+      }
+    },
+    "/tts/synthesize": {
+      "post": {
+        "operationId": "synthesize_tts_synthesize_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TTSSynthesizeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "audio/aac": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "audio/mpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "audio/ogg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "audio/wav": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Speech audio"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "502": {
+            "description": "Speech provider failed"
+          },
+          "503": {
+            "description": "Speech provider is disabled or not configured"
+          },
+          "504": {
+            "description": "Speech provider timed out"
+          }
+        },
+        "summary": "Synthesize",
+        "tags": [
+          "tts"
         ]
       }
     }

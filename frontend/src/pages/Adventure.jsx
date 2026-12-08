@@ -73,6 +73,8 @@ import MultiplayerTimelinePanel from '../components/adventure/MultiplayerTimelin
 import { buildDialogueQueue as buildDialogueQueueFromText } from '../utils/dialogue'
 import { getRestoredExplorationReactionPrompt, getRestoredTurnState, prepareOpeningStage } from '../utils/adventureSessionLoaded'
 import AdventureSpeakerStage from '../components/adventure/AdventureSpeakerStage'
+import { setRoleVoiceEnabled } from '../audio/voiceActing'
+import { useAdventureVoiceActing } from '../hooks/useAdventureVoiceActing'
 import { resolveAdventureSpeakerStage } from '../utils/adventureSpeakerFocus'
 import '../styles/adventure-v2.css'
 
@@ -149,7 +151,7 @@ export default function Adventure() {
 
   // 2. 剧场模式
   const {
-    dialogueMode, dialogueQueue, dialogueIdx, typingText, typingDone,
+    dialogueMode, dialogueQueue, dialogueIdx, typingText, typingDone, presentation,
     showHistory, setShowHistory,
     isStreaming, stageCue, waitingForStream,
     beginStreamCue, pushStreamNarrative, finalizeStream, abortStream,
@@ -239,6 +241,12 @@ export default function Adventure() {
     manualFocusKey: stageFocusKey,
     stageCue,
   }), [dialogueMode, dialogueQueue, dialogueIdx, logs, illustratedPeople, partyCharacters, stageFocusKey, stageCue])
+
+  const { meter: voiceMeter, voiceEnabled } = useAdventureVoiceActing({
+    segment: dialogueQueue[dialogueIdx],
+    segmentKey: `${sessionId}:${presentation}:${dialogueIdx}`,
+    visible: session?.session_id === sessionId && dialogueMode === 'stage' && !showHistory,
+  })
 
   // 5. 多人 room 状态（只在 session 明确为多人时加载，单人 Demo 不产生 403 噪音）
   const { room, setRoom, refreshRoom } = useAdventureRoom(sessionId, {
@@ -656,7 +664,8 @@ export default function Adventure() {
         <div className="adventure-v2-left-stage">
           <AdventureSituation session={session} quest={questLine} scene={sceneVibe} generatedArt={artwork?.scene}
             actor={actingCharacter || player} controllers={controllers} pendingCheck={pendingCheck} />
-          <AdventureSpeakerStage stageFocus={stageFocus} onSelectFocus={setStageFocusKey} />
+          <AdventureSpeakerStage stageFocus={stageFocus} onSelectFocus={setStageFocusKey}
+            voiceMeter={stageFocusKey ? undefined : voiceMeter} />
           <AdventureBottomHud
             allMembers={allMembers}
             activeId={actingCharacter?.id}
@@ -778,6 +787,12 @@ export default function Adventure() {
             }}
           />}
 
+          <div className="adventure-voice-tools">
+            <button type="button" className="btn-ghost adventure-voice-toggle" data-voice-control
+              aria-label="角色配音快捷开关" aria-pressed={voiceEnabled}
+              title={voiceEnabled ? '关闭角色配音，立即停止当前语音' : '开启角色配音'}
+              onClick={() => setRoleVoiceEnabled(!voiceEnabled)}>配音：{voiceEnabled ? '开' : '关'}</button>
+          </div>
           <DialoguePanel
             people={illustratedPeople}
             companions={partyCharacters}

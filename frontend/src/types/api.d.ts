@@ -2791,6 +2791,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tts/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Capabilities */
+        get: operations["get_capabilities_tts_capabilities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tts/synthesize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Synthesize */
+        post: operations["synthesize_tts_synthesize_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -9109,6 +9143,34 @@ export interface components {
              */
             group_id: string;
         };
+        /** TTSCapabilitiesResponse */
+        TTSCapabilitiesResponse: {
+            /** Configured */
+            configured: boolean;
+            /** Enabled */
+            enabled: boolean;
+            /** Max Chars */
+            max_chars: number;
+            /** Provider */
+            provider: string;
+            /** Voices */
+            voices: {
+                [key: string]: string;
+            };
+        };
+        /** TTSSynthesizeRequest */
+        TTSSynthesizeRequest: {
+            /**
+             * Role
+             * @default dm
+             * @enum {string}
+             */
+            role: "dm" | "npc" | "companion" | "whisper";
+            /** Text */
+            text: string;
+            /** Voice */
+            voice?: string | null;
+        };
         /** TactileSearch */
         TactileSearch: {
             /** Character Id */
@@ -14915,6 +14977,83 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    get_capabilities_tts_capabilities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TTSCapabilitiesResponse"];
+                };
+            };
+        };
+    };
+    synthesize_tts_synthesize_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TTSSynthesizeRequest"];
+            };
+        };
+        responses: {
+            /** @description Speech audio */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "audio/aac": string;
+                    "audio/mpeg": string;
+                    "audio/ogg": string;
+                    "audio/wav": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Speech provider failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Speech provider is disabled or not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Speech provider timed out */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

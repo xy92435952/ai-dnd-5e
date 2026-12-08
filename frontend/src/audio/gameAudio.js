@@ -1,6 +1,6 @@
 import { MUSIC_PLAYLISTS } from './musicCatalog'
 
-// Local presentation only: audio never drives rules, requests or game state.
+// Local audio preferences do not drive game rules or game state.
 export const AUDIO_STORAGE_KEY = 'ai-dnd-audio-v1'
 export const MUSIC_TRACKS = Object.fromEntries(Object.entries(MUSIC_PLAYLISTS)
   .map(([mood, playlist]) => [mood, playlist.tracks[0].src]))
@@ -10,7 +10,9 @@ export const SOUND_FILES = {
   crit: '/audio/sfx/hit.mp3',
   miss: '/audio/sfx/miss.mp3',
 }
-const defaults = { muted: false, musicVolume: 0.24, sfxVolume: 0.55 }
+const defaults = { muted: false, musicVolume: 0.24, sfxVolume: 0.55, voiceEnabled: false, voiceVolume: 0.8 }
+
+export const voicePlaybackAllowed = state => state.voiceEnabled && !state.muted && !state.hidden && state.voiceVolume > 0
 const volume = (value, fallback) => typeof value === 'number' && Number.isFinite(value)
   ? Math.min(1, Math.max(0, value)) : fallback
 
@@ -30,7 +32,9 @@ export function createGameAudio({
     muted: typeof saved?.muted === 'boolean' ? saved.muted : defaults.muted,
     musicVolume: volume(saved?.musicVolume, defaults.musicVolume),
     sfxVolume: volume(saved?.sfxVolume, defaults.sfxVolume),
-    unlocked: false, musicState: 'idle', mood: null, track: null,
+    voiceEnabled: typeof saved?.voiceEnabled === 'boolean' ? saved.voiceEnabled : defaults.voiceEnabled,
+    voiceVolume: volume(saved?.voiceVolume, defaults.voiceVolume),
+    unlocked: false, hidden: false, musicState: 'idle', mood: null, track: null,
   }
   const listeners = new Set()
   const scenes = new Map()
@@ -226,17 +230,27 @@ export function createGameAudio({
     getSnapshot: () => state,
     subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener) },
     configure(patch) {
+      const previous = state
       emit({
         muted: typeof patch.muted === 'boolean' ? patch.muted : state.muted,
         musicVolume: volume(patch.musicVolume, state.musicVolume),
         sfxVolume: volume(patch.sfxVolume, state.sfxVolume),
+        voiceEnabled: typeof patch.voiceEnabled === 'boolean' ? patch.voiceEnabled : state.voiceEnabled,
+        voiceVolume: volume(patch.voiceVolume, state.voiceVolume),
       })
       try { storage().setItem(AUDIO_STORAGE_KEY, JSON.stringify({ muted: state.muted,
-        musicVolume: state.musicVolume, sfxVolume: state.sfxVolume })) } catch { /* optional */ }
+        musicVolume: state.musicVolume, sfxVolume: state.sfxVolume,
+        voiceEnabled: state.voiceEnabled, voiceVolume: state.voiceVolume })) } catch { /* optional */ }
+      if (state.muted === previous.muted && state.musicVolume === previous.musicVolume
+          && state.sfxVolume === previous.sfxVolume) return
       updateVolumes()
       if (!musicAllowed()) suspend(state.muted || hidden)
       else startMusic()
     },
+    prepareVoice() {
+      if (!state.muted) getContext()
+    },
+    getVoiceContext: () => context,
     unlock() {
       if (!state.unlocked) emit({ unlocked: true })
       if (!state.muted) getContext()
@@ -249,6 +263,7 @@ export function createGameAudio({
     },
     setHidden(value) {
       hidden = value
+      if (state.hidden !== value) emit({ hidden: value })
       if (hidden) suspend()
       else { updateVolumes(); startMusic() }
     },

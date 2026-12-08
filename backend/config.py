@@ -1,5 +1,8 @@
-from pydantic_settings import BaseSettings
 from pathlib import Path
+from typing import Literal
+
+from pydantic import Field
+from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
@@ -27,6 +30,21 @@ class Settings(BaseSettings):
     image_daily_attempt_limit: int = 24
     image_allowed_usernames: str = "test"
     image_trust_env: bool = True
+
+    # Optional speech adapter with its own provider credentials.
+    tts_enabled: bool = False
+    tts_provider: str = 'openai_compatible'
+    tts_api_key: str = Field(default='', repr=False)
+    tts_base_url: str = Field(default='', repr=False)
+    tts_model: str = 'gpt-4o-mini-tts'
+    tts_voice_dm: str = 'onyx'
+    tts_voice_npc: str = 'alloy'
+    tts_voice_companion: str = 'nova'
+    tts_voice_whisper: str = 'echo'
+    tts_response_format: Literal['mp3', 'wav', 'opus', 'aac'] = 'mp3'
+    tts_timeout_seconds: float = Field(default=15.0, gt=0, allow_inf_nan=False)
+    tts_max_chars: int = Field(default=600, ge=1, le=600)
+    tts_trust_env: bool = True
 
     # ChromaDB（本地 RAG 向量库）
     chromadb_path: str = "./chromadb_data"

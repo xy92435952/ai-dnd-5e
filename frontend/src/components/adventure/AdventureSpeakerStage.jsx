@@ -1,9 +1,15 @@
+import { useSyncExternalStore } from 'react'
+import { SILENT_VOICE } from '../../audio/voiceActing'
 import CharacterPortrait from '../CharacterPortrait'
+
+const silentSnapshot = () => SILENT_VOICE
+const subscribeSilent = () => () => {}
 
 /**
  * AdventureSpeakerStage — 《极乐迪斯科》式左侧动态说话人立绘舞台 + 四重阵营/情绪光晕
  */
-export default function AdventureSpeakerStage({ stageFocus, onSelectFocus }) {
+export default function AdventureSpeakerStage({ stageFocus, onSelectFocus, voiceMeter }) {
+  const voice = useSyncExternalStore(voiceMeter?.subscribe || subscribeSilent, voiceMeter?.getSnapshot || silentSnapshot)
   const speaker = stageFocus?.speaker
   const candidates = stageFocus?.candidates || []
   const activeKey = stageFocus?.activeKey || 'scene'
@@ -17,6 +23,8 @@ export default function AdventureSpeakerStage({ stageFocus, onSelectFocus }) {
           className="v2-speaker-portrait-stage"
           data-tone={speaker.tone || 'neutral'}
           data-aura={speaker.tone || 'neutral'}
+          data-voice-active={voice.active}
+          style={voice.active ? { '--speaker-voice-level': voice.level } : undefined}
           aria-label={`当前焦点人物 ${speaker.name}`}
         >
           <div className="v2-speaker-stance-crown">{speaker.crownLabel}</div>

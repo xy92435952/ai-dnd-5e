@@ -15,6 +15,9 @@
 .audio-slider output { color: #dfc182; font-variant-numeric: tabular-nums; }
 .audio-slider input { display: block; width: 100%; margin: 8px 0; min-height: 28px; accent-color: #c8a55e; cursor: pointer; }
 .audio-slider small { color: #928f88; font-size: 12px; }
+.audio-voice { margin-top: 24px; padding-top: 16px; border-top: 1px solid #c5a36b38; }
+.audio-voice .audio-slider { margin-top: 12px; }
+.audio-voice .audio-status { margin-bottom: 0; }
 .audio-now-playing { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 24px; padding: 14px 12px; border-radius: 8px; background: #b59b5d10; border: 1px solid #c5a36b25; }
 .audio-now-playing > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .audio-now-playing small, .audio-now-playing span { color: #aaa59b; font-size: 11px; }

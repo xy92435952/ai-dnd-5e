@@ -1,5 +1,7 @@
 import { useState, useSyncExternalStore } from 'react'
 import { gameAudio } from '../audio/gameAudio'
+import { setRoleVoiceEnabled } from '../audio/voiceActing'
+import { useTtsCapabilities } from '../hooks/useTtsCapabilities'
 import { MUSIC_PLAYLISTS } from '../audio/musicCatalog'
 import ModalDialog from './ModalDialog'
 import '../styles/audio.css'
@@ -7,6 +9,11 @@ import '../styles/audio.css'
 export default function AudioControls() {
   const [open, setOpen] = useState(false)
   const audio = useSyncExternalStore(gameAudio.subscribe, gameAudio.getSnapshot)
+  const capabilities = useTtsCapabilities(open)
+  const voiceStatus = capabilities?.configured === true
+    ? audio.voiceEnabled ? '语音服务已就绪' : '已按你的偏好关闭角色配音'
+    : capabilities?.configured === false ? '当前尚未接入 TTS 密钥。你的开关偏好已保存，接入密钥后将按此偏好生效。'
+    : capabilities === undefined ? '正在读取语音服务状态…' : '语音服务状态暂不可用。配音偏好仍可保存。'
   const change = patch => { gameAudio.unlock(); gameAudio.configure(patch) }
   return <>
     <button type="button" className={`btn-ghost audio-launcher ${audio.muted ? 'is-muted' : ''}`}
@@ -34,6 +41,21 @@ export default function AudioControls() {
           aria-label={label} onChange={event => change({ [key]: Number(event.target.value) / 100 })} />
         <small>{hint}</small>
       </label>)}
+      <section className="audio-voice" aria-label="角色配音选项">
+        <button type="button" className="audio-mute" aria-label="角色配音（TTS 语音）"
+          aria-pressed={audio.voiceEnabled} data-voice-control
+          onClick={() => setRoleVoiceEnabled(!audio.voiceEnabled)}>
+          <span>角色配音（TTS 语音）</span>
+          <b>{audio.voiceEnabled ? '已开启' : '已关闭（仅文字演出）'}</b>
+        </button>
+        <label className="audio-slider">
+          <span><b>配音音量</b><output>{Math.round(audio.voiceVolume * 100)}%</output></span>
+          <input type="range" min="0" max="100" step="1" value={Math.round(audio.voiceVolume * 100)}
+            aria-label="配音音量" onChange={event => gameAudio.configure({ voiceVolume: Number(event.target.value) / 100 })} />
+          <small>开启后，当前对白会发送给已配置的语音服务。</small>
+        </label>
+        <p className="audio-status" role="status">{voiceStatus}</p>
+      </section>
       {audio.track && <div className="audio-now-playing">
         <div>
           <small>{MUSIC_PLAYLISTS[audio.mood]?.title} · {MUSIC_PLAYLISTS[audio.mood]?.tracks.length} 首轮播</small>

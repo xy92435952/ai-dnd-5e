@@ -224,6 +224,7 @@ export function useDialogueFlow({ addLog, recordSegments = true }) {
     dialogueMode,
     dialogueQueue,
     dialogueIdx,
+    presentation,
     typingText,
     typingDone,
     showHistory,

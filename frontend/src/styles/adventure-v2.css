@@ -139,6 +139,46 @@
   z-index: 3;
 }
 
+.adventure-voice-tools {
+  display: flex;
+  justify-content: flex-end;
+  margin-block: 2px 6px;
+}
+
+.adventure-voice-toggle {
+  border: 1px solid #ad936252;
+  border-radius: 999px;
+  padding: 3px 10px;
+  white-space: nowrap;
+}
+
+.adventure-voice-toggle[aria-pressed="true"] {
+  color: #f4da9d;
+  border-color: #c5a36b;
+  background: #c5a36b19;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .v2-speaker-portrait-stage[data-voice-active="true"]::before {
+    scale: calc(1 + var(--speaker-voice-level, 0) * 0.12);
+    filter: blur(18px) brightness(calc(1 + var(--speaker-voice-level, 0) * 0.28));
+  }
+
+  .v2-speaker-portrait-stage[data-voice-active="true"] .v2-speaker-frame {
+    filter: drop-shadow(0 0 calc(var(--speaker-voice-level, 0) * 12px) var(--v2-aura-strong));
+  }
+
+  .v2-speaker-portrait-stage[data-voice-active="true"] .v2-speaker-frame::after {
+    box-shadow: inset 0 0 calc(36px + var(--speaker-voice-level, 0) * 14px) var(--v2-aura-inner),
+      inset 0 0 calc(12px + var(--speaker-voice-level, 0) * 6px) var(--v2-aura-strong);
+  }
+
+  .v2-speaker-portrait-stage[data-voice-active="true"] .v2-speaker-stance-crown {
+    box-shadow: 0 0 calc(18px + var(--speaker-voice-level, 0) * 9px) var(--v2-aura-strong),
+      0 4px 10px rgba(0, 0, 0, 0.75);
+  }
+}
+
 .v2-speaker-frame .character-portrait,
 .v2-speaker-portrait-img {
   width: 100% !important;
