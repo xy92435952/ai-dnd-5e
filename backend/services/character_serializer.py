@@ -1,4 +1,6 @@
 from typing import Any
+
+from schemas.chronicle import legacy_entries
 from services.character_appearance_service import appearance_fields
 from services.battle_master_service import effective_tool_proficiencies
 from services.pact_tome_service import learning_view as tome_learning_view
@@ -45,6 +47,7 @@ def serialize_character(char: Any) -> dict:
         "subclass": char.subclass,
         "level": char.level,
         "background": char.background,
+        "chronicle_legacy": legacy_entries(char),
         "alignment": char.alignment,
         "ability_scores": char.ability_scores,
         "derived": derived,

@@ -59,6 +59,8 @@ export const authApi = {
 
 // ── 模组 ──────────────────────────────────────────────────
 export const modulesApi = {
+  compileStudio: data => api.post('/modules/studio/compile', data),
+  publishStudio: modulePackage => api.post('/modules/studio/publish', { module_package: modulePackage }),
   starter: () => api.post('/modules/starter'),
   upload: (file, generateArt = false) => {
     const form = new FormData()
@@ -104,6 +106,7 @@ function portraitRequest(promise) {
 
 // ── 角色 ──────────────────────────────────────────────────
 export const charactersApi = {
+  veterans: signal => api.get('/characters/veterans', { signal }),
   updateAppearance: (id, data) => api.patch(`/characters/${id}/appearance`, data),
   portraitBlob: (id, signal) => api.get(`/characters/portraits/${id}`, { responseType: 'blob', signal }),
   portraitLibrary: signal => portraitRequest(api.get('/characters/portraits/library', { signal, timeout: 20000 })),
@@ -141,6 +144,9 @@ export const charactersApi = {
 /** @typedef {import('../types/api-responses').SkillBarResponse} SkillBarResponse */
 
 export const gameApi = {
+  getChronicle: (sessionId, signal) => api.get(`/game/sessions/${sessionId}/chronicle`, { signal }),
+  commemorateChronicle: (sessionId, characterId) => api.post(`/game/sessions/${sessionId}/chronicle/commemorate`,
+    characterId ? { character_id: characterId } : {}),
   longCastingView: longCastingCommands.view,
   longCastingCommand: longCastingCommands.run,
   recoverLongCasting: longCastingCommands.recover,

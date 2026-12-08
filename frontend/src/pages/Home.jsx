@@ -239,6 +239,7 @@ export default function Home() {
             {recentSession && !sessionLoadError && !loadingSessions
               ? <button type="button" className="btn-gold" onClick={() => resumeSession(recentSession)}>继续最近冒险 <span aria-hidden="true">→</span></button>
               : <button type="button" className="btn-gold" onClick={openLibrary}>选择冒险 <span aria-hidden="true">→</span></button>}
+            <button type="button" className="btn-ghost" onClick={() => navigate('/studio')}>✦ 模组造物主工坊</button>
             <button type="button" className="btn-ghost" onClick={() => navigate('/lobby', { state: { entryMode: 'join' } })}>加入朋友的房间</button>
           </div>
           {recentSession && !sessionLoadError && !loadingSessions && <p className="home-resume-note">上次的旅程 · {recentSession.module_name}</p>}

@@ -30,6 +30,7 @@ class Character(Base):
     # Private durable receipts for upgrades performed before joining a campaign.
     # Never serialize into a character sheet or reset with class resources.
     level_up_receipts = Column(JSON, nullable=True)
+    chronicle_legacy = Column(JSON, default=list)
     background = Column(String(100), nullable=True)
     alignment  = Column(String(50),  nullable=True)
 

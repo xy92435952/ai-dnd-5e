@@ -1224,7 +1224,7 @@ async def handle_ai_attack_action(
         from services.combat_source_maneuver_service import expire_source_maneuvers
         await expire_source_maneuvers(db, session, combat, clear=True)
         from services.long_casting_clock_service import finish_combat_clock
-        await finish_combat_clock(db, session, combat)
+        await finish_combat_clock(db, session, combat, outcome=outcome)
         try:
             _old_cs = (await db.execute(select(CombatState).where(CombatState.session_id == session_id))).scalars().first()
             if _old_cs:

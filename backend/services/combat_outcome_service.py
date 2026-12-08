@@ -49,7 +49,7 @@ async def check_and_cleanup_combat_outcome(
             from services.combat_absorb_elements_service import clear_combat_absorb_elements
             await clear_combat_absorb_elements(db, session)
             remember_weapon_reaction_exit(session, combat, result['outcome'])
-            await finish_combat_clock(db, session, combat)
+            await finish_combat_clock(db, session, combat, outcome=result['outcome'])
             await db.delete(combat)
             return True, result['outcome']
         # An authored exit/hold goal replaces the default kill-all victory.
@@ -73,7 +73,7 @@ async def check_and_cleanup_combat_outcome(
         remember_weapon_reaction_exit(session, combat, outcome)
         if outcome == 'victory':
             record_subdued_encounter(session, combat, (session.game_state or {}).get('enemies', enemies))
-        await finish_combat_clock(db, session, combat)
+        await finish_combat_clock(db, session, combat, outcome=outcome)
         try:
             result = await db.execute(select(CombatState).where(CombatState.session_id == session_id))
             old_state = result.scalars().first()

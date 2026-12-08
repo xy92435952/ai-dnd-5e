@@ -193,7 +193,7 @@ async def resolve_offhand_attack(
     )
     if combat_over:
         from services.long_casting_clock_service import finish_combat_clock
-        await finish_combat_clock(db, session, combat)
+        await finish_combat_clock(db, session, combat, outcome=outcome)
 
     return OffhandAttackResult(
         narration=narration,

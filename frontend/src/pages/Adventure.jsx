@@ -48,6 +48,7 @@ import RestModal from '../components/adventure/RestModal'
 import PartyControlPanel from '../components/adventure/PartyControlPanel'
 import AdventureActionRecovery from '../components/adventure/AdventureActionRecovery'
 import JournalModal from '../components/adventure/JournalModal'
+import SessionChronicleModal from '../components/SessionChronicleModal'
 import CheckpointModal from '../components/adventure/CheckpointModal'
 import LootModal from '../components/adventure/LootModal'
 import LocationMapModal from '../components/adventure/LocationMapModal'
@@ -112,6 +113,7 @@ export default function Adventure() {
   const [lootOpen, setLootOpen] = useState(false)
   const [mapOpen, setMapOpen] = useState(false)
   const [journalFocus, setJournalFocus] = useState('')
+  const [chronicleOpen, setChronicleOpen] = useState(false)
   const [encounterSelectingId, setEncounterSelectingId] = useState('')
   const [selectedActorId, setSelectedActorId] = useState(null)
   const [stageFocusKey, setStageFocusKey] = useState('')
@@ -545,12 +547,14 @@ export default function Adventure() {
           loading={journalLoading}
           initialSection={journalFocus}
           onGenerate={handleGenerateJournal}
+          onOpenChronicle={() => setChronicleOpen(true)}
           onClose={() => {
             setJournalOpen(false)
             setJournalFocus('')
           }}
         />
       )}
+      {chronicleOpen && <SessionChronicleModal key={sessionId} sessionId={sessionId} onClose={() => setChronicleOpen(false)} />}
       {lootOpen && (
         <LootModal
           sessionId={sessionId}

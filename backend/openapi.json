@@ -983,6 +983,451 @@
         "title": "AttackRollRequest",
         "type": "object"
       },
+      "AuthoredBattlefield": {
+        "additionalProperties": false,
+        "properties": {
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/BattlefieldCell"
+            },
+            "maxItems": 160,
+            "title": "Cells",
+            "type": "array"
+          },
+          "props": {
+            "items": {
+              "$ref": "#/components/schemas/InteractiveProp"
+            },
+            "maxItems": 16,
+            "title": "Props",
+            "type": "array"
+          },
+          "theme": {
+            "default": "dungeon",
+            "enum": [
+              "dungeon",
+              "mine",
+              "forest",
+              "ruins"
+            ],
+            "title": "Theme",
+            "type": "string"
+          }
+        },
+        "title": "AuthoredBattlefield",
+        "type": "object"
+      },
+      "AuthoredCombatStart": {
+        "additionalProperties": false,
+        "properties": {
+          "enemies": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/CombatStartCell"
+              },
+              "type": "array"
+            },
+            "maxProperties": 20,
+            "minProperties": 1,
+            "title": "Enemies",
+            "type": "object"
+          },
+          "objects": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CombatStartCell"
+            },
+            "maxProperties": 100,
+            "title": "Objects",
+            "type": "object"
+          },
+          "party": {
+            "items": {
+              "$ref": "#/components/schemas/CombatStartCell"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Party",
+            "type": "array"
+          }
+        },
+        "required": [
+          "party",
+          "enemies"
+        ],
+        "title": "AuthoredCombatStart",
+        "type": "object"
+      },
+      "AuthoredContent": {
+        "additionalProperties": false,
+        "properties": {
+          "class_restrictions": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Class Restrictions",
+            "type": "array"
+          },
+          "gameplay_milestones": {
+            "items": {
+              "$ref": "#/components/schemas/MilestoneDefinition"
+            },
+            "maxItems": 100,
+            "title": "Gameplay Milestones",
+            "type": "array"
+          },
+          "gameplay_world": {
+            "$ref": "#/components/schemas/WorldState"
+          },
+          "key_rewards": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                }
+              ]
+            },
+            "maxItems": 100,
+            "title": "Key Rewards",
+            "type": "array"
+          },
+          "level_max": {
+            "default": 5,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Level Max",
+            "type": "integer"
+          },
+          "level_min": {
+            "default": 1,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Level Min",
+            "type": "integer"
+          },
+          "magic_items": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 100,
+            "title": "Magic Items",
+            "type": "array"
+          },
+          "monsters": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 100,
+            "title": "Monsters",
+            "type": "array"
+          },
+          "npcs": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 100,
+            "title": "Npcs",
+            "type": "array"
+          },
+          "plot_summary": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Plot Summary",
+            "type": "string"
+          },
+          "recommended_party_size": {
+            "default": 4,
+            "maximum": 6.0,
+            "minimum": 1.0,
+            "title": "Recommended Party Size",
+            "type": "integer"
+          },
+          "scenes": {
+            "items": {
+              "$ref": "#/components/schemas/AuthoredScene"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Scenes",
+            "type": "array"
+          },
+          "setting": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Setting",
+            "type": "string"
+          },
+          "tone": {
+            "default": "标准冒险",
+            "maxLength": 200,
+            "title": "Tone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "setting",
+          "plot_summary",
+          "scenes"
+        ],
+        "title": "AuthoredContent",
+        "type": "object"
+      },
+      "AuthoredModule": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/AuthoredContent"
+          },
+          "format": {
+            "const": "ai-dnd-5e.module",
+            "title": "Format",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "ruleset_id": {
+            "const": "dnd5e-2014",
+            "title": "Ruleset Id",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": 1,
+            "title": "Schema Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "format",
+          "schema_version",
+          "ruleset_id",
+          "name",
+          "content"
+        ],
+        "title": "AuthoredModule",
+        "type": "object"
+      },
+      "AuthoredPassiveWhisper": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "minLength": 1,
+            "title": "Content",
+            "type": "string"
+          },
+          "dc": {
+            "maximum": 25.0,
+            "minimum": 8.0,
+            "title": "Dc",
+            "type": "integer"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "skill": {
+            "enum": [
+              "insight",
+              "perception",
+              "investigation",
+              "arcana",
+              "religion",
+              "history",
+              "nature",
+              "survival",
+              "medicine"
+            ],
+            "title": "Skill",
+            "type": "string"
+          }
+        },
+        "required": [
+          "skill",
+          "dc",
+          "content"
+        ],
+        "title": "AuthoredPassiveWhisper",
+        "type": "object"
+      },
+      "AuthoredPhysicalSpace": {
+        "additionalProperties": false,
+        "properties": {
+          "entities": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TouchPosition"
+            },
+            "maxProperties": 294,
+            "title": "Entities",
+            "type": "object"
+          },
+          "grid_data": {
+            "additionalProperties": {
+              "enum": [
+                "wall",
+                "total_cover",
+                "difficult"
+              ],
+              "type": "string"
+            },
+            "maxProperties": 1600,
+            "title": "Grid Data",
+            "type": "object"
+          },
+          "height": {
+            "maximum": 40.0,
+            "minimum": 1.0,
+            "title": "Height",
+            "type": "integer"
+          },
+          "party_start": {
+            "items": {
+              "$ref": "#/components/schemas/TouchPosition"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Party Start",
+            "type": "array"
+          },
+          "plane": {
+            "default": "material",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Plane",
+            "type": "string"
+          },
+          "width": {
+            "maximum": 40.0,
+            "minimum": 1.0,
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "width",
+          "height",
+          "party_start"
+        ],
+        "title": "AuthoredPhysicalSpace",
+        "type": "object"
+      },
+      "AuthoredScene": {
+        "additionalProperties": false,
+        "properties": {
+          "battlefield": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuthoredBattlefield"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "combat_start": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuthoredCombatStart"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "pattern": "^[a-zA-Z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "objective": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EncounterObjective"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "order": {
+            "minimum": 0.0,
+            "title": "Order",
+            "type": "integer"
+          },
+          "passive_whispers": {
+            "items": {
+              "$ref": "#/components/schemas/AuthoredPassiveWhisper"
+            },
+            "title": "Passive Whispers",
+            "type": "array"
+          },
+          "physical_space": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuthoredPhysicalSpace"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "visual": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SceneVisual"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "order"
+        ],
+        "title": "AuthoredScene",
+        "type": "object"
+      },
       "BattleDisguiseAppearance": {
         "additionalProperties": false,
         "properties": {
@@ -1077,6 +1522,146 @@
           "appearance"
         ],
         "title": "BattleDisguiseCast",
+        "type": "object"
+      },
+      "BattlefieldCell": {
+        "additionalProperties": false,
+        "properties": {
+          "damage_dice": {
+            "anyOf": [
+              {
+                "pattern": "^[1-4]d(4|6|8|10|12)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Damage Dice"
+          },
+          "damage_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fire",
+                  "cold",
+                  "acid",
+                  "poison",
+                  "piercing",
+                  "slashing",
+                  "bludgeoning"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Damage Type"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Description",
+            "type": "string"
+          },
+          "fall_from_z_ft": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Explicit original platform height in feet; required only for drop terrain.",
+            "title": "Fall From Z Ft"
+          },
+          "label": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "landing_z_ft": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Explicit landing height in feet, strictly below fall_from_z_ft.",
+            "title": "Landing Z Ft"
+          },
+          "terrain": {
+            "enum": [
+              "wall",
+              "total_cover",
+              "half_cover",
+              "three_quarters_cover",
+              "difficult",
+              "hazard",
+              "drop"
+            ],
+            "title": "Terrain",
+            "type": "string"
+          },
+          "x": {
+            "exclusiveMaximum": 20.0,
+            "minimum": 0.0,
+            "title": "X",
+            "type": "integer"
+          },
+          "y": {
+            "exclusiveMaximum": 12.0,
+            "minimum": 0.0,
+            "title": "Y",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "terrain",
+          "label"
+        ],
+        "title": "BattlefieldCell",
+        "type": "object"
+      },
+      "BlightPlantApplication": {
+        "additionalProperties": false,
+        "properties": {
+          "combat_id": {
+            "title": "Combat Id",
+            "type": "string"
+          },
+          "outcome_fingerprint": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Outcome Fingerprint",
+            "type": "string"
+          },
+          "result": {
+            "additionalProperties": true,
+            "title": "Result",
+            "type": "object"
+          },
+          "snapshot_fingerprint": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Snapshot Fingerprint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "combat_id",
+          "snapshot_fingerprint",
+          "outcome_fingerprint",
+          "result"
+        ],
+        "title": "BlightPlantApplication",
         "type": "object"
       },
       "Body_upload_module_modules_upload_post": {
@@ -2022,6 +2607,13 @@
             "title": "Char Class",
             "type": "string"
           },
+          "chronicle_legacy": {
+            "items": {
+              "$ref": "#/components/schemas/CharacterLegacyEntry"
+            },
+            "title": "Chronicle Legacy",
+            "type": "array"
+          },
           "concentration": {
             "anyOf": [
               {
@@ -2351,6 +2943,13 @@
             "title": "Char Class",
             "type": "string"
           },
+          "chronicle_legacy": {
+            "items": {
+              "$ref": "#/components/schemas/CharacterLegacyEntry"
+            },
+            "title": "Chronicle Legacy",
+            "type": "array"
+          },
           "class_resources": {
             "additionalProperties": true,
             "default": {},
@@ -2652,6 +3251,49 @@
           "ac"
         ],
         "title": "CharacterDetail",
+        "type": "object"
+      },
+      "CharacterLegacyEntry": {
+        "properties": {
+          "awarded_at": {
+            "title": "Awarded At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "module_name": {
+            "title": "Module Name",
+            "type": "string"
+          },
+          "scar": {
+            "title": "Scar",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "session_id",
+          "module_name",
+          "title",
+          "scar",
+          "summary",
+          "awarded_at"
+        ],
+        "title": "CharacterLegacyEntry",
         "type": "object"
       },
       "CharacterOptionsResponse": {
@@ -3017,6 +3659,204 @@
           "hp_current"
         ],
         "title": "CharacterRestResult",
+        "type": "object"
+      },
+      "ChronicleCommemorateRequest": {
+        "properties": {
+          "character_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Character Id"
+          }
+        },
+        "title": "ChronicleCommemorateRequest",
+        "type": "object"
+      },
+      "ChronicleHeader": {
+        "properties": {
+          "campaign_status": {
+            "title": "Campaign Status",
+            "type": "string"
+          },
+          "combat_victories": {
+            "title": "Combat Victories",
+            "type": "integer"
+          },
+          "elapsed_minutes": {
+            "title": "Elapsed Minutes",
+            "type": "integer"
+          },
+          "module_name": {
+            "title": "Module Name",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "total_logs": {
+            "title": "Total Logs",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session_id",
+          "module_name",
+          "campaign_status",
+          "elapsed_minutes",
+          "total_logs",
+          "combat_victories"
+        ],
+        "title": "ChronicleHeader",
+        "type": "object"
+      },
+      "ChronicleHighlight": {
+        "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "nat20",
+              "nat1",
+              "whisper",
+              "prop",
+              "parley",
+              "capture",
+              "milestone"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "private": {
+            "default": false,
+            "title": "Private",
+            "type": "boolean"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "text"
+        ],
+        "title": "ChronicleHighlight",
+        "type": "object"
+      },
+      "ChronicleHonor": {
+        "properties": {
+          "already_commemorated": {
+            "title": "Already Commemorated",
+            "type": "boolean"
+          },
+          "can_commemorate": {
+            "title": "Can Commemorate",
+            "type": "boolean"
+          },
+          "char_class": {
+            "title": "Char Class",
+            "type": "string"
+          },
+          "character_id": {
+            "title": "Character Id",
+            "type": "string"
+          },
+          "level": {
+            "title": "Level",
+            "type": "integer"
+          },
+          "life_state": {
+            "title": "Life State",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "portrait": {
+            "$ref": "#/components/schemas/CharacterPortrait"
+          },
+          "race": {
+            "title": "Race",
+            "type": "string"
+          },
+          "suggested_scar": {
+            "title": "Suggested Scar",
+            "type": "string"
+          },
+          "suggested_title": {
+            "title": "Suggested Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "character_id",
+          "name",
+          "race",
+          "char_class",
+          "level",
+          "life_state",
+          "portrait",
+          "suggested_title",
+          "suggested_scar",
+          "already_commemorated",
+          "can_commemorate"
+        ],
+        "title": "ChronicleHonor",
+        "type": "object"
+      },
+      "ChronicleStats": {
+        "properties": {
+          "enemies_subdued": {
+            "default": 0,
+            "title": "Enemies Subdued",
+            "type": "integer"
+          },
+          "nat1_count": {
+            "default": 0,
+            "title": "Nat1 Count",
+            "type": "integer"
+          },
+          "nat20_count": {
+            "default": 0,
+            "title": "Nat20 Count",
+            "type": "integer"
+          },
+          "props_triggered": {
+            "default": 0,
+            "title": "Props Triggered",
+            "type": "integer"
+          },
+          "whispers_revealed": {
+            "default": 0,
+            "title": "Whispers Revealed",
+            "type": "integer"
+          }
+        },
+        "title": "ChronicleStats",
         "type": "object"
       },
       "ClaimCharacterRequest": {
@@ -3863,6 +4703,43 @@
         "title": "CombatPropRequest",
         "type": "object"
       },
+      "CombatStartCell": {
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "exclusiveMaximum": 20.0,
+            "minimum": 0.0,
+            "title": "X",
+            "type": "integer"
+          },
+          "y": {
+            "exclusiveMaximum": 12.0,
+            "minimum": 0.0,
+            "title": "Y",
+            "type": "integer"
+          },
+          "z": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Explicit trusted combat starting height in feet; omitted keeps the old XY layout.",
+            "title": "Z"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "CombatStartCell",
+        "type": "object"
+      },
       "CombatStateResponse": {
         "additionalProperties": true,
         "description": "对应 api.combat.info.get_combat_state 的返回。",
@@ -4442,6 +5319,19 @@
             ],
             "title": "Illusion Cantrip"
           },
+          "inherit_from_character_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inherit From Character Id"
+          },
           "known_spells": {
             "default": [],
             "description": "建角已知法术；接受现有名、已核别名或已注册的2014稳定ID，不会解锁缺失法术。",
@@ -4800,6 +5690,69 @@
           "opening_scene"
         ],
         "title": "CreateSessionResponse",
+        "type": "object"
+      },
+      "CreatureStatistics": {
+        "additionalProperties": false,
+        "description": "Authored mechanics; excluded from player world snapshots.",
+        "properties": {
+          "ability_scores": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "str",
+                "dex",
+                "con",
+                "int",
+                "wis",
+                "cha"
+              ]
+            },
+            "title": "Ability Scores",
+            "type": "object"
+          },
+          "ac": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ac"
+          },
+          "class_levels": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Class Levels"
+          },
+          "hp_current": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hp Current"
+          }
+        },
+        "title": "CreatureStatistics",
         "type": "object"
       },
       "DamageRollRequest": {
@@ -5349,6 +6302,103 @@
           "invocation"
         ],
         "title": "EldritchInvocationLearningCommand",
+        "type": "object"
+      },
+      "EncounterObjective": {
+        "additionalProperties": false,
+        "properties": {
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectiveCell"
+            },
+            "maxItems": 40,
+            "title": "Cells",
+            "type": "array"
+          },
+          "deadline_round": {
+            "anyOf": [
+              {
+                "maximum": 40.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline Round"
+          },
+          "failure_text": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Failure Text",
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 80,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9_-]+$",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "hold_rounds",
+              "reach_zone",
+              "hold_then_reach"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "resolution": {
+            "default": "progress_only",
+            "enum": [
+              "progress_only",
+              "automatic"
+            ],
+            "title": "Resolution",
+            "type": "string"
+          },
+          "reward_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Reward Ids",
+            "type": "array"
+          },
+          "rounds": {
+            "anyOf": [
+              {
+                "maximum": 20.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rounds"
+          },
+          "success_text": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Success Text",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "kind"
+        ],
+        "title": "EncounterObjective",
         "type": "object"
       },
       "EndCombatRequest": {
@@ -6755,6 +7805,85 @@
         "title": "ExplorationLaughterTarget",
         "type": "object"
       },
+      "ExplorationObserver": {
+        "additionalProperties": false,
+        "properties": {
+          "disposition": {
+            "default": "guarded",
+            "enum": [
+              "guarded",
+              "curious",
+              "conversational"
+            ],
+            "title": "Disposition",
+            "type": "string"
+          },
+          "hearing_ft": {
+            "anyOf": [
+              {
+                "maximum": 300.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hearing Ft"
+          },
+          "investigation_modifier": {
+            "anyOf": [
+              {
+                "maximum": 30.0,
+                "minimum": -20.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Investigation Modifier"
+          },
+          "may_speak": {
+            "default": false,
+            "title": "May Speak",
+            "type": "boolean"
+          },
+          "may_touch_appearance": {
+            "default": false,
+            "title": "May Touch Appearance",
+            "type": "boolean"
+          },
+          "sight_ft": {
+            "anyOf": [
+              {
+                "maximum": 300.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sight Ft"
+          },
+          "truesight_ft": {
+            "anyOf": [
+              {
+                "maximum": 300.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Truesight Ft"
+          }
+        },
+        "title": "ExplorationObserver",
+        "type": "object"
+      },
       "ExplorationReactionRequest": {
         "properties": {
           "absorb_elements_source": {
@@ -7202,6 +8331,30 @@
           "dice"
         ],
         "title": "ExplorationTwinnedHealing",
+        "type": "object"
+      },
+      "FactVisibility": {
+        "additionalProperties": false,
+        "properties": {
+          "character_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Character Ids",
+            "type": "array"
+          },
+          "scope": {
+            "default": "party",
+            "enum": [
+              "party",
+              "characters",
+              "dm"
+            ],
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "title": "FactVisibility",
         "type": "object"
       },
       "FocusGroupRequest": {
@@ -8287,6 +9440,114 @@
           "description"
         ],
         "title": "IllusionSoundCue",
+        "type": "object"
+      },
+      "InteractiveProp": {
+        "additionalProperties": false,
+        "properties": {
+          "ac": {
+            "anyOf": [
+              {
+                "maximum": 25.0,
+                "minimum": 5.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ac"
+          },
+          "check_dc": {
+            "default": 12,
+            "maximum": 25.0,
+            "minimum": 8.0,
+            "title": "Check Dc",
+            "type": "integer"
+          },
+          "hp_max": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hp Max"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "pattern": "^[a-zA-Z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "kind": {
+            "enum": [
+              "brazier",
+              "chandelier",
+              "oil_barrel",
+              "barricade",
+              "alarm_bell"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "x": {
+            "exclusiveMaximum": 20.0,
+            "minimum": 0.0,
+            "title": "X",
+            "type": "integer"
+          },
+          "y": {
+            "exclusiveMaximum": 12.0,
+            "minimum": 0.0,
+            "title": "Y",
+            "type": "integer"
+          },
+          "z_ft": {
+            "anyOf": [
+              {
+                "maximum": 120.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Z Ft"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "kind"
+        ],
+        "title": "InteractiveProp",
         "type": "object"
       },
       "InteractivePropView": {
@@ -10128,6 +11389,104 @@
         "title": "MetamagicLearningCommand",
         "type": "object"
       },
+      "MilestoneDefinition": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "requirements": {
+            "items": {
+              "$ref": "#/components/schemas/MilestoneRequirement"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Requirements",
+            "type": "array"
+          },
+          "target_level": {
+            "maximum": 20.0,
+            "minimum": 2.0,
+            "title": "Target Level",
+            "type": "integer"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/FactVisibility"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "target_level",
+          "requirements"
+        ],
+        "title": "MilestoneDefinition",
+        "type": "object"
+      },
+      "MilestoneRequirement": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "kind": {
+            "enum": [
+              "fact",
+              "entity_state",
+              "quest_status",
+              "world_flag"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "subject_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "kind",
+          "subject_id"
+        ],
+        "title": "MilestoneRequirement",
+        "type": "object"
+      },
       "ModuleDetail": {
         "additionalProperties": true,
         "description": "对应 GET /modules/{id}。parsed_content 形状由 LangGraph WF1 决定，allow extra。",
@@ -10271,6 +11630,146 @@
           "parse_status"
         ],
         "title": "ModuleListItem",
+        "type": "object"
+      },
+      "ModuleStudioCompileRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "battlefield_theme": {
+            "default": "dungeon",
+            "enum": [
+              "dungeon",
+              "mine",
+              "forest",
+              "ruins"
+            ],
+            "title": "Battlefield Theme",
+            "type": "string"
+          },
+          "level_max": {
+            "default": 3,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Level Max",
+            "type": "integer"
+          },
+          "level_min": {
+            "default": 1,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Level Min",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "outline_text": {
+            "maxLength": 40000,
+            "minLength": 10,
+            "title": "Outline Text",
+            "type": "string"
+          },
+          "recommended_party_size": {
+            "default": 4,
+            "maximum": 6.0,
+            "minimum": 1.0,
+            "title": "Recommended Party Size",
+            "type": "integer"
+          },
+          "tone": {
+            "default": "暗黑悬疑奇幻",
+            "maxLength": 120,
+            "title": "Tone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "outline_text"
+        ],
+        "title": "ModuleStudioCompileRequest",
+        "type": "object"
+      },
+      "ModuleStudioCompileResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "module_package": {
+            "$ref": "#/components/schemas/AuthoredModule"
+          },
+          "topology": {
+            "$ref": "#/components/schemas/ModuleStudioTopology"
+          }
+        },
+        "required": [
+          "module_package",
+          "topology"
+        ],
+        "title": "ModuleStudioCompileResponse",
+        "type": "object"
+      },
+      "ModuleStudioPublishRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "module_package": {
+            "additionalProperties": true,
+            "title": "Module Package",
+            "type": "object"
+          }
+        },
+        "required": [
+          "module_package"
+        ],
+        "title": "ModuleStudioPublishRequest",
+        "type": "object"
+      },
+      "ModuleStudioTopology": {
+        "additionalProperties": false,
+        "properties": {
+          "clue_layers": {
+            "$ref": "#/components/schemas/StudioClueLayers"
+          },
+          "crisis_events": {
+            "items": {
+              "$ref": "#/components/schemas/StudioCrisis"
+            },
+            "title": "Crisis Events",
+            "type": "array"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/StudioEdge"
+            },
+            "title": "Edges",
+            "type": "array"
+          },
+          "monster_count": {
+            "title": "Monster Count",
+            "type": "integer"
+          },
+          "reward_count": {
+            "title": "Reward Count",
+            "type": "integer"
+          },
+          "scenes": {
+            "items": {
+              "$ref": "#/components/schemas/StudioScene"
+            },
+            "title": "Scenes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "scenes",
+          "edges",
+          "crisis_events",
+          "clue_layers",
+          "monster_count",
+          "reward_count"
+        ],
+        "title": "ModuleStudioTopology",
         "type": "object"
       },
       "ModuleUploadResponse": {
@@ -10479,6 +11978,618 @@
           "y"
         ],
         "title": "MoveResult",
+        "type": "object"
+      },
+      "NpcLongRestEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "npc_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Npc Id",
+            "type": "string"
+          },
+          "phase": {
+            "enum": [
+              "start",
+              "finish"
+            ],
+            "title": "Phase",
+            "type": "string"
+          },
+          "start_event_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Event Id"
+          }
+        },
+        "required": [
+          "npc_id",
+          "phase"
+        ],
+        "title": "NpcLongRestEvent",
+        "type": "object"
+      },
+      "ObjectBattlePosition": {
+        "additionalProperties": false,
+        "properties": {
+          "geometry_revision": {
+            "minimum": 0.0,
+            "title": "Geometry Revision",
+            "type": "integer"
+          },
+          "layout_fingerprint": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Layout Fingerprint",
+            "type": "string"
+          },
+          "location_id": {
+            "title": "Location Id",
+            "type": "string"
+          },
+          "plane": {
+            "title": "Plane",
+            "type": "string"
+          },
+          "position": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "title": "Position",
+            "type": "object"
+          }
+        },
+        "required": [
+          "location_id",
+          "plane",
+          "layout_fingerprint",
+          "geometry_revision",
+          "position"
+        ],
+        "title": "ObjectBattlePosition",
+        "type": "object"
+      },
+      "ObjectCombatProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "ac": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Ac",
+            "type": "integer"
+          },
+          "applications": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ObjectDamageApplication"
+            },
+            "title": "Applications",
+            "type": "object"
+          },
+          "battle_position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObjectBattlePosition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "burning": {
+            "default": false,
+            "title": "Burning",
+            "type": "boolean"
+          },
+          "carrier_entity_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carrier Entity Id"
+          },
+          "damage_threshold": {
+            "default": 0,
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Damage Threshold",
+            "type": "integer"
+          },
+          "fire_response": {
+            "default": "normal",
+            "enum": [
+              "normal",
+              "resistant",
+              "immune",
+              "vulnerable"
+            ],
+            "title": "Fire Response",
+            "type": "string"
+          },
+          "flammable": {
+            "title": "Flammable",
+            "type": "boolean"
+          },
+          "footprint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObjectFootprint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "geometry_revision": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Geometry Revision",
+            "type": "integer"
+          },
+          "hp_current": {
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Hp Current",
+            "type": "integer"
+          },
+          "hp_max": {
+            "maximum": 1000000.0,
+            "minimum": 1.0,
+            "title": "Hp Max",
+            "type": "integer"
+          },
+          "magical": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Magical"
+          },
+          "material": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Material",
+            "type": "string"
+          },
+          "movement_applications": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ObjectMovementApplication"
+            },
+            "title": "Movement Applications",
+            "type": "object"
+          },
+          "secured": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secured"
+          },
+          "thunder_response": {
+            "anyOf": [
+              {
+                "enum": [
+                  "normal",
+                  "resistant",
+                  "immune",
+                  "vulnerable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thunder Response"
+          },
+          "version": {
+            "const": 1,
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          },
+          "worn_or_carried": {
+            "title": "Worn Or Carried",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "material",
+          "ac",
+          "hp_max",
+          "hp_current",
+          "flammable",
+          "worn_or_carried"
+        ],
+        "title": "ObjectCombatProfile",
+        "type": "object"
+      },
+      "ObjectDamageApplication": {
+        "additionalProperties": false,
+        "properties": {
+          "combat_id": {
+            "title": "Combat Id",
+            "type": "string"
+          },
+          "damage_type": {
+            "default": "fire",
+            "enum": [
+              "fire",
+              "thunder"
+            ],
+            "title": "Damage Type",
+            "type": "string"
+          },
+          "hit": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hit"
+          },
+          "requested_damage": {
+            "minimum": 0.0,
+            "title": "Requested Damage",
+            "type": "integer"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ObjectDamageResult"
+          },
+          "snapshot_fingerprint": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Fingerprint"
+          }
+        },
+        "required": [
+          "combat_id",
+          "requested_damage",
+          "result"
+        ],
+        "title": "ObjectDamageApplication",
+        "type": "object"
+      },
+      "ObjectDamageResult": {
+        "additionalProperties": false,
+        "properties": {
+          "burning": {
+            "title": "Burning",
+            "type": "boolean"
+          },
+          "damage": {
+            "minimum": 0.0,
+            "title": "Damage",
+            "type": "integer"
+          },
+          "damage_type": {
+            "default": "fire",
+            "enum": [
+              "fire",
+              "thunder"
+            ],
+            "title": "Damage Type",
+            "type": "string"
+          },
+          "destroyed": {
+            "title": "Destroyed",
+            "type": "boolean"
+          },
+          "hp_before": {
+            "minimum": 0.0,
+            "title": "Hp Before",
+            "type": "integer"
+          },
+          "hp_current": {
+            "minimum": 0.0,
+            "title": "Hp Current",
+            "type": "integer"
+          },
+          "hp_max": {
+            "minimum": 1.0,
+            "title": "Hp Max",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "ignited": {
+            "title": "Ignited",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "target_kind": {
+            "const": "object",
+            "default": "object",
+            "title": "Target Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "hp_before",
+          "hp_current",
+          "hp_max",
+          "damage",
+          "burning",
+          "ignited",
+          "destroyed"
+        ],
+        "title": "ObjectDamageResult",
+        "type": "object"
+      },
+      "ObjectFootprint": {
+        "additionalProperties": false,
+        "description": "Whole authored planar rectangle, centred at the battle position.",
+        "properties": {
+          "depth_ft": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000.0,
+            "title": "Depth Ft",
+            "type": "number"
+          },
+          "width_ft": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000.0,
+            "title": "Width Ft",
+            "type": "number"
+          }
+        },
+        "required": [
+          "width_ft",
+          "depth_ft"
+        ],
+        "title": "ObjectFootprint",
+        "type": "object"
+      },
+      "ObjectMovementApplication": {
+        "additionalProperties": false,
+        "description": "Paid source snapshot staged before creature movement, then resolved once.",
+        "properties": {
+          "combat_id": {
+            "title": "Combat Id",
+            "type": "string"
+          },
+          "plan_fingerprint": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Fingerprint"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObjectMovementResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "snapshot_fingerprint": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Snapshot Fingerprint",
+            "type": "string"
+          },
+          "staged_geometry_revision": {
+            "minimum": 0.0,
+            "title": "Staged Geometry Revision",
+            "type": "integer"
+          },
+          "staged_position": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "title": "Staged Position",
+            "type": "object"
+          }
+        },
+        "required": [
+          "combat_id",
+          "snapshot_fingerprint",
+          "staged_position",
+          "staged_geometry_revision"
+        ],
+        "title": "ObjectMovementApplication",
+        "type": "object"
+      },
+      "ObjectMovementResult": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked By"
+          },
+          "distance_ft": {
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Distance Ft",
+            "type": "integer"
+          },
+          "effect": {
+            "const": "forced_movement",
+            "default": "forced_movement",
+            "title": "Effect",
+            "type": "string"
+          },
+          "from": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "title": "From",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "title": "Path",
+            "type": "array"
+          },
+          "requested_distance_ft": {
+            "const": 10,
+            "default": 10,
+            "title": "Requested Distance Ft",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "moved",
+              "blocked",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "target_kind": {
+            "const": "object",
+            "default": "object",
+            "title": "Target Kind",
+            "type": "string"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "from",
+          "to",
+          "path",
+          "distance_ft"
+        ],
+        "title": "ObjectMovementResult",
+        "type": "object"
+      },
+      "ObjectiveCell": {
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "exclusiveMaximum": 20.0,
+            "minimum": 0.0,
+            "title": "X",
+            "type": "integer"
+          },
+          "y": {
+            "exclusiveMaximum": 12.0,
+            "minimum": 0.0,
+            "title": "Y",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "ObjectiveCell",
         "type": "object"
       },
       "ObjectiveProgress": {
@@ -10876,6 +12987,334 @@
           "activity"
         ],
         "title": "PendingActivityCommand",
+        "type": "object"
+      },
+      "PhysicalBreak": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Description",
+            "type": "string"
+          },
+          "dimensions_inches": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "title": "Dimensions Inches",
+            "type": "array"
+          },
+          "id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "parts_present": {
+            "title": "Parts Present",
+            "type": "boolean"
+          },
+          "repaired": {
+            "default": false,
+            "title": "Repaired",
+            "type": "boolean"
+          },
+          "required_part_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "title": "Required Part Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "description",
+          "dimensions_inches",
+          "parts_present"
+        ],
+        "title": "PhysicalBreak",
+        "type": "object"
+      },
+      "PhysicalCreature": {
+        "additionalProperties": false,
+        "description": "Runtime body identity, never a monster-template or narrative alias.",
+        "properties": {
+          "actor_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Actor Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor_id"
+        ],
+        "title": "PhysicalCreature",
+        "type": "object"
+      },
+      "PhysicalDamage": {
+        "additionalProperties": false,
+        "properties": {
+          "breaks": {
+            "items": {
+              "$ref": "#/components/schemas/PhysicalBreak"
+            },
+            "maxItems": 100,
+            "title": "Breaks",
+            "type": "array"
+          },
+          "version": {
+            "default": 1,
+            "maximum": 1.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "breaks"
+        ],
+        "title": "PhysicalDamage",
+        "type": "object"
+      },
+      "PhysicalPart": {
+        "additionalProperties": false,
+        "description": "One authored fragment; inventory ownership is resolved by its live ID.",
+        "properties": {
+          "item_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "joined": {
+            "default": false,
+            "title": "Joined",
+            "type": "boolean"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MendingTarget"
+              },
+              {
+                "$ref": "#/components/schemas/MendingWorldTarget"
+              }
+            ],
+            "title": "Target"
+          },
+          "weight_lb": {
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Weight Lb",
+            "type": "number"
+          }
+        },
+        "required": [
+          "target",
+          "weight_lb"
+        ],
+        "title": "PhysicalPart",
+        "type": "object"
+      },
+      "PhysicalScene": {
+        "additionalProperties": false,
+        "description": "Trusted exploration geometry, never a player's claimed distance.\n\nExact scene/location/plane anchors prevent reuse after travel. Positions use\nthe existing five-foot grid convention; missing geometry never means touch.",
+        "properties": {
+          "grid_data": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "maxProperties": 40000,
+            "title": "Grid Data",
+            "type": "object"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "maximum": 40.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "location_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Id"
+          },
+          "plane": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Plane",
+            "type": "string"
+          },
+          "positions": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TouchPosition"
+            },
+            "maxProperties": 300,
+            "title": "Positions",
+            "type": "object"
+          },
+          "scene": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scene"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "maximum": 40.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          }
+        },
+        "required": [
+          "scene",
+          "location_id",
+          "plane"
+        ],
+        "title": "PhysicalScene",
+        "type": "object"
+      },
+      "PlantProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "applications": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/BlightPlantApplication"
+            },
+            "title": "Applications",
+            "type": "object"
+          },
+          "con_save_bonus": {
+            "anyOf": [
+              {
+                "maximum": 30.0,
+                "minimum": -30.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Con Save Bonus"
+          },
+          "damage_threshold": {
+            "default": 0,
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Damage Threshold",
+            "type": "integer"
+          },
+          "geometry_revision": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Geometry Revision",
+            "type": "integer"
+          },
+          "hp_current": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hp Current"
+          },
+          "hp_max": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hp Max"
+          },
+          "magical": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Magical"
+          },
+          "necrotic_response": {
+            "anyOf": [
+              {
+                "enum": [
+                  "normal",
+                  "resistant",
+                  "immune",
+                  "vulnerable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Necrotic Response"
+          },
+          "version": {
+            "const": 1,
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          },
+          "withered": {
+            "default": false,
+            "title": "Withered",
+            "type": "boolean"
+          }
+        },
+        "title": "PlantProfile",
         "type": "object"
       },
       "PlayerActionRequest": {
@@ -12225,6 +14664,33 @@
         "title": "RegisterRequest",
         "type": "object"
       },
+      "RestConditions": {
+        "additionalProperties": false,
+        "properties": {
+          "can_sleep": {
+            "default": true,
+            "title": "Can Sleep",
+            "type": "boolean"
+          },
+          "food_available": {
+            "default": true,
+            "title": "Food Available",
+            "type": "boolean"
+          },
+          "rest_allowed": {
+            "default": true,
+            "title": "Rest Allowed",
+            "type": "boolean"
+          },
+          "water_available": {
+            "default": true,
+            "title": "Water Available",
+            "type": "boolean"
+          }
+        },
+        "title": "RestConditions",
+        "type": "object"
+      },
       "RestHitDieRequest": {
         "additionalProperties": false,
         "properties": {
@@ -12813,6 +15279,61 @@
         "title": "ScenePresence",
         "type": "object"
       },
+      "SceneVisual": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "enum": [
+              null,
+              "none",
+              "camp-v1",
+              "cave-v1",
+              "harbor-v1",
+              "room-v1",
+              "settlement-v1",
+              "stone-interior-v1",
+              "tavern-v1",
+              "underground-v1",
+              "woodland-v1"
+            ],
+            "title": "Asset Id"
+          },
+          "environment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "enum": [
+              null,
+              "neutral",
+              "camp",
+              "cave",
+              "harbor",
+              "room",
+              "settlement",
+              "stone",
+              "tavern",
+              "underground",
+              "woodland"
+            ],
+            "title": "Environment"
+          }
+        },
+        "title": "SceneVisual",
+        "type": "object"
+      },
       "SecondWindCommand": {
         "additionalProperties": false,
         "properties": {
@@ -12948,6 +15469,38 @@
           "item_category"
         ],
         "title": "SellItemRequest",
+        "type": "object"
+      },
+      "SessionChronicle": {
+        "properties": {
+          "header": {
+            "$ref": "#/components/schemas/ChronicleHeader"
+          },
+          "highlights": {
+            "items": {
+              "$ref": "#/components/schemas/ChronicleHighlight"
+            },
+            "title": "Highlights",
+            "type": "array"
+          },
+          "party_honors": {
+            "items": {
+              "$ref": "#/components/schemas/ChronicleHonor"
+            },
+            "title": "Party Honors",
+            "type": "array"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/ChronicleStats"
+          }
+        },
+        "required": [
+          "header",
+          "stats",
+          "highlights",
+          "party_honors"
+        ],
+        "title": "SessionChronicle",
         "type": "object"
       },
       "SessionDetail": {
@@ -15027,6 +17580,139 @@
         "title": "StreamNarrativeBeat",
         "type": "object"
       },
+      "StudioClueLayers": {
+        "additionalProperties": false,
+        "properties": {
+          "dm_count": {
+            "title": "Dm Count",
+            "type": "integer"
+          },
+          "party_count": {
+            "title": "Party Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "party_count",
+          "dm_count"
+        ],
+        "title": "StudioClueLayers",
+        "type": "object"
+      },
+      "StudioCrisis": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "due_minute": {
+            "title": "Due Minute",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "due_minute",
+          "description"
+        ],
+        "title": "StudioCrisis",
+        "type": "object"
+      },
+      "StudioEdge": {
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "target"
+        ],
+        "title": "StudioEdge",
+        "type": "object"
+      },
+      "StudioScene": {
+        "additionalProperties": false,
+        "properties": {
+          "has_combat": {
+            "title": "Has Combat",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "npc_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Npc Names",
+            "type": "array"
+          },
+          "order": {
+            "title": "Order",
+            "type": "integer"
+          },
+          "prop_kinds": {
+            "items": {
+              "enum": [
+                "brazier",
+                "chandelier",
+                "oil_barrel",
+                "barricade",
+                "alarm_bell"
+              ],
+              "type": "string"
+            },
+            "title": "Prop Kinds",
+            "type": "array"
+          },
+          "whisper_skills": {
+            "items": {
+              "enum": [
+                "insight",
+                "perception",
+                "investigation",
+                "arcana",
+                "religion",
+                "history",
+                "nature",
+                "survival",
+                "medicine"
+              ],
+              "type": "string"
+            },
+            "title": "Whisper Skills",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "order",
+          "has_combat",
+          "prop_kinds",
+          "whisper_skills",
+          "npc_names"
+        ],
+        "title": "StudioScene",
+        "type": "object"
+      },
       "SubclassChoiceDefinition": {
         "properties": {
           "default": {
@@ -15628,6 +18314,57 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "VeteranSummary": {
+        "properties": {
+          "background": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Background"
+          },
+          "char_class": {
+            "title": "Char Class",
+            "type": "string"
+          },
+          "chronicle_legacy": {
+            "items": {
+              "$ref": "#/components/schemas/CharacterLegacyEntry"
+            },
+            "title": "Chronicle Legacy",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "level": {
+            "title": "Level",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "race": {
+            "title": "Race",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "race",
+          "char_class",
+          "level"
+        ],
+        "title": "VeteranSummary",
+        "type": "object"
+      },
       "VisibleAppearance": {
         "properties": {
           "can_touch": {
@@ -15894,6 +18631,361 @@
         "title": "WorldBanishmentConcentration",
         "type": "object"
       },
+      "WorldClock": {
+        "additionalProperties": false,
+        "properties": {
+          "elapsed_minutes": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Elapsed Minutes",
+            "type": "integer"
+          },
+          "last_long_rest_started": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Last Long Rest Started",
+            "type": "object"
+          },
+          "subminute_rounds": {
+            "default": 0,
+            "maximum": 9.0,
+            "minimum": 0.0,
+            "title": "Subminute Rounds",
+            "type": "integer"
+          }
+        },
+        "title": "WorldClock",
+        "type": "object"
+      },
+      "WorldEntity": {
+        "additionalProperties": false,
+        "properties": {
+          "cleanable_volume_cu_inches": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleanable Volume Cu Inches"
+          },
+          "exploration_observer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExplorationObserver"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "location",
+              "object",
+              "npc"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "location_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Id"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "object_combat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObjectCombatProfile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "physical_creature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PhysicalCreature"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "physical_damage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PhysicalDamage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "physical_part": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PhysicalPart"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plant": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlantProfile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "State",
+            "type": "object"
+          },
+          "statistics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CreatureStatistics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/FactVisibility"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name"
+        ],
+        "title": "WorldEntity",
+        "type": "object"
+      },
+      "WorldEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "casting_location_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Casting Location Ids",
+            "type": "array"
+          },
+          "description": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Description",
+            "type": "string"
+          },
+          "due_minute": {
+            "minimum": 0.0,
+            "title": "Due Minute",
+            "type": "integer"
+          },
+          "effects": {
+            "$ref": "#/components/schemas/WorldPatch"
+          },
+          "fired": {
+            "default": false,
+            "title": "Fired",
+            "type": "boolean"
+          },
+          "id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "interrupts_casting": {
+            "default": false,
+            "title": "Interrupts Casting",
+            "type": "boolean"
+          },
+          "interrupts_observation": {
+            "default": false,
+            "title": "Interrupts Observation",
+            "type": "boolean"
+          },
+          "interrupts_rest": {
+            "default": false,
+            "title": "Interrupts Rest",
+            "type": "boolean"
+          },
+          "npc_long_rest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NpcLongRestEvent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observation_location_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Observation Location Ids",
+            "type": "array"
+          },
+          "rest_location_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Rest Location Ids",
+            "type": "array"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/FactVisibility"
+          }
+        },
+        "required": [
+          "id",
+          "due_minute",
+          "description"
+        ],
+        "title": "WorldEvent",
+        "type": "object"
+      },
+      "WorldFact": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "source_action_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Action Id"
+          },
+          "subject_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "updated_at_minute": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Updated At Minute",
+            "type": "integer"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/FactVisibility"
+          }
+        },
+        "required": [
+          "id",
+          "subject_id",
+          "text"
+        ],
+        "title": "WorldFact",
+        "type": "object"
+      },
+      "WorldPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "entities": {
+            "items": {
+              "$ref": "#/components/schemas/WorldEntity"
+            },
+            "maxItems": 30,
+            "title": "Entities",
+            "type": "array"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/WorldFact"
+            },
+            "maxItems": 30,
+            "title": "Facts",
+            "type": "array"
+          },
+          "location_rest_conditions": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RestConditions"
+            },
+            "title": "Location Rest Conditions",
+            "type": "object"
+          },
+          "rest_conditions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RestConditions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "WorldPatch",
+        "type": "object"
+      },
       "WorldReturnCommand": {
         "properties": {
           "character_id": {
@@ -16065,6 +19157,57 @@
           "session_revision"
         ],
         "title": "WorldReturnView",
+        "type": "object"
+      },
+      "WorldState": {
+        "additionalProperties": false,
+        "properties": {
+          "clock": {
+            "$ref": "#/components/schemas/WorldClock"
+          },
+          "entities": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/WorldEntity"
+            },
+            "title": "Entities",
+            "type": "object"
+          },
+          "events": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/WorldEvent"
+            },
+            "title": "Events",
+            "type": "object"
+          },
+          "facts": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/WorldFact"
+            },
+            "title": "Facts",
+            "type": "object"
+          },
+          "location_rest_conditions": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RestConditions"
+            },
+            "title": "Location Rest Conditions",
+            "type": "object"
+          },
+          "physical_scene": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PhysicalScene"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rest_conditions": {
+            "$ref": "#/components/schemas/RestConditions"
+          }
+        },
+        "title": "WorldState",
         "type": "object"
       }
     }
@@ -16470,6 +19613,31 @@
           }
         },
         "summary": "Get Shop Inventory",
+        "tags": [
+          "characters"
+        ]
+      }
+    },
+    "/characters/veterans": {
+      "get": {
+        "operationId": "list_veterans_characters_veterans_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VeteranSummary"
+                  },
+                  "title": "Response List Veterans Characters Veterans Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Veterans",
         "tags": [
           "characters"
         ]
@@ -22015,6 +25183,107 @@
         ]
       }
     },
+    "/game/sessions/{session_id}/chronicle": {
+      "get": {
+        "operationId": "get_chronicle_game_sessions__session_id__chronicle_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionChronicle"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Chronicle",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/sessions/{session_id}/chronicle/commemorate": {
+      "post": {
+        "operationId": "commemorate_game_sessions__session_id__chronicle_commemorate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ChronicleCommemorateRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Req"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionChronicle"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Commemorate",
+        "tags": [
+          "game"
+        ]
+      }
+    },
     "/game/sessions/{session_id}/color-spray": {
       "post": {
         "operationId": "cast_exploration_color_spray_game_sessions__session_id__color_spray_post",
@@ -23476,6 +26745,88 @@
           }
         },
         "summary": "Create Starter Module",
+        "tags": [
+          "modules"
+        ]
+      }
+    },
+    "/modules/studio/compile": {
+      "post": {
+        "operationId": "compile_module_modules_studio_compile_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModuleStudioCompileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleStudioCompileResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Compile Module",
+        "tags": [
+          "modules"
+        ]
+      }
+    },
+    "/modules/studio/publish": {
+      "post": {
+        "operationId": "publish_module_modules_studio_publish_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModuleStudioPublishRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleUploadResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Publish Module",
         "tags": [
           "modules"
         ]

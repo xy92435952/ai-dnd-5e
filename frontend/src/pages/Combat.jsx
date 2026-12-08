@@ -387,13 +387,20 @@ export default function Combat() {
     sessionId={sessionId} userId={myUserId} disabled={isProcessing || combatSyncBlocked}
     refresh={() => runtime.reloadCombat({ throwOnError: true, scheduleAi: false, fresh: true })}
     onRecovered={answer => { if (answer.snapshot?.combat) void runtime.reloadCombat() }} />
-  if (['objective_success', 'objective_failed'].includes(combatOver)) return (
+  const showOutcome = ['objective_success', 'objective_failed'].includes(combatOver)
+    || (!combat && ['victory', 'defeat'].includes(combatOver)
+      && !returnNeedsRecovery && !runtime.turnNeedsRecovery && !runtime.checkNeedsRecovery
+      && !runtime.maneuverNeedsRecovery && !runtime.attackNeedsRecovery && !runtime.spellNeedsRecovery)
+  if (showOutcome) return (
       <div className="combat-page-shell encounter-result-page">
         {aiRecoveryPanel}
         {runtime.maneuverNeedsRecovery && <button type="button" className="btn-primary"
           disabled={isProcessing || combatSyncBlocked} onClick={() => actions.handleManeuver()}>确认战技结果</button>}
-        <CombatOutcomeOverlay combatOver={combatOver} encounterResult={session?.game_state?.last_encounter_result}
+        <CombatOutcomeOverlay sessionId={sessionId} combatOver={combatOver} encounterResult={session?.game_state?.last_encounter_result}
           resultLoading={resultLoading} resultError={resultError} onRetryResult={reloadEncounterResult}
+          recoverableThrownWeapons={recoverableThrownWeapons} recoveredThrownWeapons={lastRecoveredThrownWeapons}
+          isRecoveringThrownWeapons={isRecoveringThrownWeapons} recoveryError={thrownRecoveryError}
+          onRecoverThrownWeapons={handleRecoverThrownWeapons}
           onReturn={() => navigate(`/adventure/${sessionId}`)} />
       </div>
     )
@@ -610,6 +617,7 @@ export default function Combat() {
       </nav>
 
       <CombatStage
+        sessionId={sessionId}
         feedback={feedback}
         theme={combat?.grid_data?._battlefield_theme}
         encounterResult={session?.game_state?.last_encounter_result}

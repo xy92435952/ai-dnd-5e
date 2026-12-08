@@ -402,6 +402,8 @@ def test_game_route_paths_match_current_contract():
         "/game/sessions/{session_id}/casting/touch",
         "/game/sessions/{session_id}/casting/{character_id}",
         "/game/sessions/{session_id}/checkpoint",
+        "/game/sessions/{session_id}/chronicle",
+        "/game/sessions/{session_id}/chronicle/commemorate",
         "/game/sessions/{session_id}/characters/{character_id}/controller",
         "/game/sessions/{session_id}/color-spray",
         "/game/sessions/{session_id}/color-spray/{character_id}",

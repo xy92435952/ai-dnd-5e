@@ -373,7 +373,7 @@ async def _finish_recharge(db, session, combat, frame):
         from services.combat_source_maneuver_service import expire_source_maneuvers
         await expire_source_maneuvers(db, session, combat, clear=True)
         from services.long_casting_clock_service import finish_combat_clock
-        await finish_combat_clock(db, session, combat)
+        await finish_combat_clock(db, session, combat, outcome=outcome)
         old_combat = (
             await db.execute(select(CombatState).where(CombatState.session_id == session_id))
         ).scalars().first()

@@ -6,6 +6,7 @@ from api.deps import assert_module_access
 from models import Character, Module, Session
 from services.spell_source_policy_service import effective_spell_sources, source_policy, learning_source_error, feat_spell_names, POLICY_KEY
 from schemas.character_requests import CreateCharacterRequest
+from schemas.chronicle import legacy_entries
 from services.character_creation_service import (
     CharacterCreationError,
     build_character_languages,
@@ -70,6 +71,13 @@ async def create_player_character(
         raise HTTPException(400, "模组尚未解析完成，请稍后再试")
     if not (1 <= req.level <= 20):
         raise HTTPException(400, "角色等级须在 1-20 之间")
+
+    inherited_legacy = []
+    if req.inherit_from_character_id:
+        veteran = await db.get(Character, req.inherit_from_character_id)
+        if not user_id or veteran is None or veteran.user_id != user_id:
+            raise HTTPException(403, '只能继承本人角色的人物志。')
+        inherited_legacy = legacy_entries(veteran)
 
     base_scores = req.ability_scores.model_dump(by_alias=True)
     final_scores = apply_racial_bonuses(base_scores, req.race)
@@ -237,6 +245,7 @@ async def create_player_character(
         gender_label=req.gender_label,
         appearance_description=req.appearance_description,
         portrait=req.portrait.model_dump(),
+        chronicle_legacy=inherited_legacy,
         user_id=user_id,
         is_player=True,
         name=req.name,

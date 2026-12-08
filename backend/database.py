@@ -53,6 +53,7 @@ async def _ensure_compat_schema(conn) -> None:
         'gender': 'VARCHAR(20)', 'gender_label': 'VARCHAR(40)',
         'portrait': 'JSON', 'appearance_revision': 'INTEGER NOT NULL DEFAULT 0',
         'level_up_receipts': 'JSON',
+        'chronicle_legacy': 'JSON',
     }.items():
         if name not in character_columns:
             await _add_column_if_missing(conn, 'characters', name, definition)

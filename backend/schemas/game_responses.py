@@ -20,6 +20,7 @@ from typing import Any, Optional, Literal
 from pydantic import BaseModel, ConfigDict, Field
 from schemas.exploration_activity import ExplorationActivitySummary, PendingActivityCommand
 from schemas.character_appearance import Gender, CharacterPortrait
+from schemas.chronicle import CharacterLegacyEntry
 from schemas.passive_whispers import SkillWhisperView
 
 
@@ -41,6 +42,7 @@ class CharacterBrief(BaseModel):
     portrait: CharacterPortrait = CharacterPortrait()
     appearance_revision: int = 0
     presence: ScenePresence | None = None
+    chronicle_legacy: list[CharacterLegacyEntry] = Field(default_factory=list)
 
     id: str
     name: str
@@ -364,6 +366,7 @@ class CharacterDetail(BaseModel):
 
     id: str
     session_id: Optional[str] = None
+    chronicle_legacy: list[CharacterLegacyEntry] = Field(default_factory=list)
     command_context: Optional[dict[str, Any]] = None
     pending_activity_command: Optional[PendingActivityCommand] = None
     is_player: bool

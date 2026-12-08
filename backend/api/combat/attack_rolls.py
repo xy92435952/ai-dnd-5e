@@ -580,7 +580,8 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
     ts["last_attack_is_crit"] = bool(damage_resolution.is_crit)
     _save_ts(combat, attacker_entity_id, ts)
 
-    if pending.get('non_lethal') and (target_state or {}).get('life_state') in {'unconscious', 'stable'}:
+    captured = bool(pending.get('non_lethal') and (target_state or {}).get('life_state') in {'unconscious', 'stable'})
+    if captured:
         narration += f" {damage_resolution.target_name} 被非致命击倒。"
     # ── GameLog ──
     attack_log_result = {
@@ -595,6 +596,11 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
         created_at  = datetime.utcnow(),
         dice_result = {
             "attack": attack_log_result,
+            "attack_already_logged": True,
+            **({
+                'non_lethal_capture': True, 'target_id': damage_resolution.target_id,
+                'actor_character_id': str(attacker_entity_id), 'combat_id': str(combat.id),
+            } if captured else {}),
             "damage": damage_resolution.damage_roll_result,
             "sneak_attack": (
                 damage_resolution.sneak_attack_damage

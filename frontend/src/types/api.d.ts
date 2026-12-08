@@ -196,6 +196,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/characters/veterans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Veterans */
+        get: operations["list_veterans_characters_veterans_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/characters/{character_id}": {
         parameters: {
             query?: never;
@@ -2112,6 +2129,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/game/sessions/{session_id}/chronicle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Chronicle */
+        get: operations["get_chronicle_game_sessions__session_id__chronicle_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/game/sessions/{session_id}/chronicle/commemorate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Commemorate */
+        post: operations["commemorate_game_sessions__session_id__chronicle_commemorate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/game/sessions/{session_id}/color-spray": {
         parameters: {
             query?: never;
@@ -2627,6 +2678,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/modules/studio/compile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compile Module */
+        post: operations["compile_module_modules_studio_compile_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/modules/studio/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publish Module */
+        post: operations["publish_module_modules_studio_publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/modules/upload": {
         parameters: {
             query?: never;
@@ -3073,6 +3158,157 @@ export interface components {
             /** Weapon Name */
             weapon_name?: string | null;
         };
+        /** AuthoredBattlefield */
+        AuthoredBattlefield: {
+            /** Cells */
+            cells?: components["schemas"]["BattlefieldCell"][];
+            /** Props */
+            props?: components["schemas"]["InteractiveProp"][];
+            /**
+             * Theme
+             * @default dungeon
+             * @enum {string}
+             */
+            theme: "dungeon" | "mine" | "forest" | "ruins";
+        };
+        /** AuthoredCombatStart */
+        AuthoredCombatStart: {
+            /** Enemies */
+            enemies: {
+                [key: string]: components["schemas"]["CombatStartCell"][];
+            };
+            /** Objects */
+            objects?: {
+                [key: string]: components["schemas"]["CombatStartCell"];
+            };
+            /** Party */
+            party: components["schemas"]["CombatStartCell"][];
+        };
+        /** AuthoredContent */
+        AuthoredContent: {
+            /** Class Restrictions */
+            class_restrictions?: string[];
+            /** Gameplay Milestones */
+            gameplay_milestones?: components["schemas"]["MilestoneDefinition"][];
+            gameplay_world?: components["schemas"]["WorldState"];
+            /** Key Rewards */
+            key_rewards?: (string | {
+                [key: string]: unknown;
+            })[];
+            /**
+             * Level Max
+             * @default 5
+             */
+            level_max: number;
+            /**
+             * Level Min
+             * @default 1
+             */
+            level_min: number;
+            /** Magic Items */
+            magic_items?: {
+                [key: string]: unknown;
+            }[];
+            /** Monsters */
+            monsters?: {
+                [key: string]: unknown;
+            }[];
+            /** Npcs */
+            npcs?: {
+                [key: string]: unknown;
+            }[];
+            /** Plot Summary */
+            plot_summary: string;
+            /**
+             * Recommended Party Size
+             * @default 4
+             */
+            recommended_party_size: number;
+            /** Scenes */
+            scenes: components["schemas"]["AuthoredScene"][];
+            /** Setting */
+            setting: string;
+            /**
+             * Tone
+             * @default 标准冒险
+             */
+            tone: string;
+        };
+        /** AuthoredModule */
+        AuthoredModule: {
+            content: components["schemas"]["AuthoredContent"];
+            /**
+             * Format
+             * @constant
+             */
+            format: "ai-dnd-5e.module";
+            /** Name */
+            name: string;
+            /**
+             * Ruleset Id
+             * @constant
+             */
+            ruleset_id: "dnd5e-2014";
+            /**
+             * Schema Version
+             * @constant
+             */
+            schema_version: 1;
+        };
+        /** AuthoredPassiveWhisper */
+        AuthoredPassiveWhisper: {
+            /** Content */
+            content: string;
+            /** Dc */
+            dc: number;
+            /** Id */
+            id?: string | null;
+            /**
+             * Skill
+             * @enum {string}
+             */
+            skill: "insight" | "perception" | "investigation" | "arcana" | "religion" | "history" | "nature" | "survival" | "medicine";
+        };
+        /** AuthoredPhysicalSpace */
+        AuthoredPhysicalSpace: {
+            /** Entities */
+            entities?: {
+                [key: string]: components["schemas"]["TouchPosition"];
+            };
+            /** Grid Data */
+            grid_data?: {
+                [key: string]: "wall" | "total_cover" | "difficult";
+            };
+            /** Height */
+            height: number;
+            /** Party Start */
+            party_start: components["schemas"]["TouchPosition"][];
+            /**
+             * Plane
+             * @default material
+             */
+            plane: string;
+            /** Width */
+            width: number;
+        };
+        /** AuthoredScene */
+        AuthoredScene: {
+            battlefield?: components["schemas"]["AuthoredBattlefield"] | null;
+            combat_start?: components["schemas"]["AuthoredCombatStart"] | null;
+            /** Description */
+            description: string;
+            /** Id */
+            id?: string | null;
+            /** Name */
+            name: string;
+            objective?: components["schemas"]["EncounterObjective"] | null;
+            /** Order */
+            order: number;
+            /** Passive Whispers */
+            passive_whispers?: components["schemas"]["AuthoredPassiveWhisper"][];
+            physical_space?: components["schemas"]["AuthoredPhysicalSpace"] | null;
+            visual?: components["schemas"]["SceneVisual"] | null;
+        };
         /** BattleDisguiseAppearance */
         BattleDisguiseAppearance: {
             /** Appearance Description */
@@ -3103,6 +3339,52 @@ export interface components {
              * @enum {string}
              */
             resource: "slot" | "magic_initiate" | "mask_of_many_faces" | "artificer_initiate" | "artificer_initiate_slot";
+        };
+        /** BattlefieldCell */
+        BattlefieldCell: {
+            /** Damage Dice */
+            damage_dice?: string | null;
+            /** Damage Type */
+            damage_type?: ("fire" | "cold" | "acid" | "poison" | "piercing" | "slashing" | "bludgeoning") | null;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Fall From Z Ft
+             * @description Explicit original platform height in feet; required only for drop terrain.
+             */
+            fall_from_z_ft?: number | null;
+            /** Label */
+            label: string;
+            /**
+             * Landing Z Ft
+             * @description Explicit landing height in feet, strictly below fall_from_z_ft.
+             */
+            landing_z_ft?: number | null;
+            /**
+             * Terrain
+             * @enum {string}
+             */
+            terrain: "wall" | "total_cover" | "half_cover" | "three_quarters_cover" | "difficult" | "hazard" | "drop";
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** BlightPlantApplication */
+        BlightPlantApplication: {
+            /** Combat Id */
+            combat_id: string;
+            /** Outcome Fingerprint */
+            outcome_fingerprint: string;
+            /** Result */
+            result: {
+                [key: string]: unknown;
+            };
+            /** Snapshot Fingerprint */
+            snapshot_fingerprint: string;
         };
         /** Body_upload_module_modules_upload_post */
         Body_upload_module_modules_upload_post: {
@@ -3373,6 +3655,8 @@ export interface components {
             cantrips: string[];
             /** Char Class */
             char_class: string;
+            /** Chronicle Legacy */
+            chronicle_legacy?: components["schemas"]["CharacterLegacyEntry"][];
             /** Concentration */
             concentration?: string | null;
             /**
@@ -3538,6 +3822,8 @@ export interface components {
             catchphrase?: string | null;
             /** Char Class */
             char_class: string;
+            /** Chronicle Legacy */
+            chronicle_legacy?: components["schemas"]["CharacterLegacyEntry"][];
             /**
              * Class Resources
              * @default {}
@@ -3699,6 +3985,23 @@ export interface components {
             tool_proficiencies: string[];
         } & {
             [key: string]: unknown;
+        };
+        /** CharacterLegacyEntry */
+        CharacterLegacyEntry: {
+            /** Awarded At */
+            awarded_at: string;
+            /** Id */
+            id: string;
+            /** Module Name */
+            module_name: string;
+            /** Scar */
+            scar: string;
+            /** Session Id */
+            session_id: string;
+            /** Summary */
+            summary: string;
+            /** Title */
+            title: string;
         };
         /**
          * CharacterOptionsResponse
@@ -3876,6 +4179,97 @@ export interface components {
             };
         } & {
             [key: string]: unknown;
+        };
+        /** ChronicleCommemorateRequest */
+        ChronicleCommemorateRequest: {
+            /** Character Id */
+            character_id?: string | null;
+        };
+        /** ChronicleHeader */
+        ChronicleHeader: {
+            /** Campaign Status */
+            campaign_status: string;
+            /** Combat Victories */
+            combat_victories: number;
+            /** Elapsed Minutes */
+            elapsed_minutes: number;
+            /** Module Name */
+            module_name: string;
+            /** Session Id */
+            session_id: string;
+            /** Total Logs */
+            total_logs: number;
+        };
+        /** ChronicleHighlight */
+        ChronicleHighlight: {
+            /** Created At */
+            created_at?: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "nat20" | "nat1" | "whisper" | "prop" | "parley" | "capture" | "milestone";
+            /**
+             * Private
+             * @default false
+             */
+            private: boolean;
+            /** Text */
+            text: string;
+        };
+        /** ChronicleHonor */
+        ChronicleHonor: {
+            /** Already Commemorated */
+            already_commemorated: boolean;
+            /** Can Commemorate */
+            can_commemorate: boolean;
+            /** Char Class */
+            char_class: string;
+            /** Character Id */
+            character_id: string;
+            /** Level */
+            level: number;
+            /** Life State */
+            life_state: string;
+            /** Name */
+            name: string;
+            portrait: components["schemas"]["CharacterPortrait"];
+            /** Race */
+            race: string;
+            /** Suggested Scar */
+            suggested_scar: string;
+            /** Suggested Title */
+            suggested_title: string;
+        };
+        /** ChronicleStats */
+        ChronicleStats: {
+            /**
+             * Enemies Subdued
+             * @default 0
+             */
+            enemies_subdued: number;
+            /**
+             * Nat1 Count
+             * @default 0
+             */
+            nat1_count: number;
+            /**
+             * Nat20 Count
+             * @default 0
+             */
+            nat20_count: number;
+            /**
+             * Props Triggered
+             * @default 0
+             */
+            props_triggered: number;
+            /**
+             * Whispers Revealed
+             * @default 0
+             */
+            whispers_revealed: number;
         };
         /** ClaimCharacterRequest */
         ClaimCharacterRequest: {
@@ -4181,6 +4575,18 @@ export interface components {
             /** Request Id */
             request_id: string;
         };
+        /** CombatStartCell */
+        CombatStartCell: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /**
+             * Z
+             * @description Explicit trusted combat starting height in feet; omitted keeps the old XY layout.
+             */
+            z?: number | null;
+        };
         /**
          * CombatStateResponse
          * @description 对应 api.combat.info.get_combat_state 的返回。
@@ -4445,6 +4851,8 @@ export interface components {
             gender_label: string;
             /** Illusion Cantrip */
             illusion_cantrip?: string | null;
+            /** Inherit From Character Id */
+            inherit_from_character_id?: string | null;
             /**
              * Known Spells
              * @description 建角已知法术；接受现有名、已核别名或已注册的2014稳定ID，不会解锁缺失法术。
@@ -4553,6 +4961,24 @@ export interface components {
             session_id: string;
         } & {
             [key: string]: unknown;
+        };
+        /**
+         * CreatureStatistics
+         * @description Authored mechanics; excluded from player world snapshots.
+         */
+        CreatureStatistics: {
+            /** Ability Scores */
+            ability_scores?: {
+                [key: string]: number;
+            };
+            /** Ac */
+            ac?: number | null;
+            /** Class Levels */
+            class_levels?: {
+                [key: string]: number;
+            } | null;
+            /** Hp Current */
+            hp_current?: number | null;
         };
         /** DamageRollRequest */
         DamageRollRequest: {
@@ -4724,6 +5150,42 @@ export interface components {
             invocation: "mask_of_many_faces";
             /** Request Id */
             request_id: string;
+        };
+        /** EncounterObjective */
+        EncounterObjective: {
+            /** Cells */
+            cells?: components["schemas"]["ObjectiveCell"][];
+            /** Deadline Round */
+            deadline_round?: number | null;
+            /**
+             * Failure Text
+             * @default
+             */
+            failure_text: string;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "hold_rounds" | "reach_zone" | "hold_then_reach";
+            /**
+             * Resolution
+             * @default progress_only
+             * @enum {string}
+             */
+            resolution: "progress_only" | "automatic";
+            /** Reward Ids */
+            reward_ids?: string[];
+            /** Rounds */
+            rounds?: number | null;
+            /**
+             * Success Text
+             * @default
+             */
+            success_text: string;
+            /** Title */
+            title: string;
         };
         /** EndCombatRequest */
         EndCombatRequest: {
@@ -5239,6 +5701,33 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** ExplorationObserver */
+        ExplorationObserver: {
+            /**
+             * Disposition
+             * @default guarded
+             * @enum {string}
+             */
+            disposition: "guarded" | "curious" | "conversational";
+            /** Hearing Ft */
+            hearing_ft?: number | null;
+            /** Investigation Modifier */
+            investigation_modifier?: number | null;
+            /**
+             * May Speak
+             * @default false
+             */
+            may_speak: boolean;
+            /**
+             * May Touch Appearance
+             * @default false
+             */
+            may_touch_appearance: boolean;
+            /** Sight Ft */
+            sight_ft?: number | null;
+            /** Truesight Ft */
+            truesight_ft?: number | null;
+        };
         /** ExplorationReactionRequest */
         ExplorationReactionRequest: {
             /**
@@ -5375,6 +5864,17 @@ export interface components {
             };
             /** Targets */
             targets: components["schemas"]["ExplorationHealingTargetResult"][];
+        };
+        /** FactVisibility */
+        FactVisibility: {
+            /** Character Ids */
+            character_ids?: string[];
+            /**
+             * Scope
+             * @default party
+             * @enum {string}
+             */
+            scope: "party" | "characters" | "dm";
         };
         /** FocusGroupRequest */
         FocusGroupRequest: {
@@ -5741,6 +6241,33 @@ export interface components {
             offset_rounds: number;
             /** Sound Volume */
             sound_volume?: ("whisper" | "normal" | "scream") | null;
+        };
+        /** InteractiveProp */
+        InteractiveProp: {
+            /** Ac */
+            ac?: number | null;
+            /**
+             * Check Dc
+             * @default 12
+             */
+            check_dc: number;
+            /** Hp Max */
+            hp_max?: number | null;
+            /** Id */
+            id?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "brazier" | "chandelier" | "oil_barrel" | "barricade" | "alarm_bell";
+            /** Label */
+            label?: string | null;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Z Ft */
+            z_ft?: number | null;
         };
         /** InteractivePropView */
         InteractivePropView: {
@@ -6291,6 +6818,32 @@ export interface components {
             /** Request Id */
             request_id: string;
         };
+        /** MilestoneDefinition */
+        MilestoneDefinition: {
+            /** Id */
+            id: string;
+            /** Requirements */
+            requirements: components["schemas"]["MilestoneRequirement"][];
+            /** Target Level */
+            target_level: number;
+            /** Title */
+            title: string;
+            visibility?: components["schemas"]["FactVisibility"];
+        };
+        /** MilestoneRequirement */
+        MilestoneRequirement: {
+            /** Field */
+            field?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "fact" | "entity_state" | "quest_status" | "world_flag";
+            /** Subject Id */
+            subject_id: string;
+            /** Value */
+            value?: string | number | boolean | null;
+        };
         /**
          * ModuleDetail
          * @description 对应 GET /modules/{id}。parsed_content 形状由 LangGraph WF1 决定，allow extra。
@@ -6373,6 +6926,65 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** ModuleStudioCompileRequest */
+        ModuleStudioCompileRequest: {
+            /**
+             * Battlefield Theme
+             * @default dungeon
+             * @enum {string}
+             */
+            battlefield_theme: "dungeon" | "mine" | "forest" | "ruins";
+            /**
+             * Level Max
+             * @default 3
+             */
+            level_max: number;
+            /**
+             * Level Min
+             * @default 1
+             */
+            level_min: number;
+            /** Name */
+            name: string;
+            /** Outline Text */
+            outline_text: string;
+            /**
+             * Recommended Party Size
+             * @default 4
+             */
+            recommended_party_size: number;
+            /**
+             * Tone
+             * @default 暗黑悬疑奇幻
+             */
+            tone: string;
+        };
+        /** ModuleStudioCompileResponse */
+        ModuleStudioCompileResponse: {
+            module_package: components["schemas"]["AuthoredModule"];
+            topology: components["schemas"]["ModuleStudioTopology"];
+        };
+        /** ModuleStudioPublishRequest */
+        ModuleStudioPublishRequest: {
+            /** Module Package */
+            module_package: {
+                [key: string]: unknown;
+            };
+        };
+        /** ModuleStudioTopology */
+        ModuleStudioTopology: {
+            clue_layers: components["schemas"]["StudioClueLayers"];
+            /** Crisis Events */
+            crisis_events: components["schemas"]["StudioCrisis"][];
+            /** Edges */
+            edges: components["schemas"]["StudioEdge"][];
+            /** Monster Count */
+            monster_count: number;
+            /** Reward Count */
+            reward_count: number;
+            /** Scenes */
+            scenes: components["schemas"]["StudioScene"][];
+        };
         /**
          * ModuleUploadResponse
          * @description 对应 POST /modules/upload。status 为 'processing' / 'done' / 'failed'。
@@ -6446,6 +7058,226 @@ export interface components {
             y: number;
         } & {
             [key: string]: unknown;
+        };
+        /** NpcLongRestEvent */
+        NpcLongRestEvent: {
+            /** Npc Id */
+            npc_id: string;
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "start" | "finish";
+            /** Start Event Id */
+            start_event_id?: string | null;
+        };
+        /** ObjectBattlePosition */
+        ObjectBattlePosition: {
+            /** Geometry Revision */
+            geometry_revision: number;
+            /** Layout Fingerprint */
+            layout_fingerprint: string;
+            /** Location Id */
+            location_id: string;
+            /** Plane */
+            plane: string;
+            /** Position */
+            position: {
+                [key: string]: number;
+            };
+        };
+        /** ObjectCombatProfile */
+        ObjectCombatProfile: {
+            /** Ac */
+            ac: number;
+            /** Applications */
+            applications?: {
+                [key: string]: components["schemas"]["ObjectDamageApplication"];
+            };
+            battle_position?: components["schemas"]["ObjectBattlePosition"] | null;
+            /**
+             * Burning
+             * @default false
+             */
+            burning: boolean;
+            /** Carrier Entity Id */
+            carrier_entity_id?: string | null;
+            /**
+             * Damage Threshold
+             * @default 0
+             */
+            damage_threshold: number;
+            /**
+             * Fire Response
+             * @default normal
+             * @enum {string}
+             */
+            fire_response: "normal" | "resistant" | "immune" | "vulnerable";
+            /** Flammable */
+            flammable: boolean;
+            footprint?: components["schemas"]["ObjectFootprint"] | null;
+            /**
+             * Geometry Revision
+             * @default 0
+             */
+            geometry_revision: number;
+            /** Hp Current */
+            hp_current: number;
+            /** Hp Max */
+            hp_max: number;
+            /** Magical */
+            magical?: boolean | null;
+            /** Material */
+            material: string;
+            /** Movement Applications */
+            movement_applications?: {
+                [key: string]: components["schemas"]["ObjectMovementApplication"];
+            };
+            /** Secured */
+            secured?: boolean | null;
+            /** Thunder Response */
+            thunder_response?: ("normal" | "resistant" | "immune" | "vulnerable") | null;
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+            /** Worn Or Carried */
+            worn_or_carried: boolean;
+        };
+        /** ObjectDamageApplication */
+        ObjectDamageApplication: {
+            /** Combat Id */
+            combat_id: string;
+            /**
+             * Damage Type
+             * @default fire
+             * @enum {string}
+             */
+            damage_type: "fire" | "thunder";
+            /** Hit */
+            hit?: boolean | null;
+            /** Requested Damage */
+            requested_damage: number;
+            result: components["schemas"]["ObjectDamageResult"];
+            /** Snapshot Fingerprint */
+            snapshot_fingerprint?: string | null;
+        };
+        /** ObjectDamageResult */
+        ObjectDamageResult: {
+            /** Burning */
+            burning: boolean;
+            /** Damage */
+            damage: number;
+            /**
+             * Damage Type
+             * @default fire
+             * @enum {string}
+             */
+            damage_type: "fire" | "thunder";
+            /** Destroyed */
+            destroyed: boolean;
+            /** Hp Before */
+            hp_before: number;
+            /** Hp Current */
+            hp_current: number;
+            /** Hp Max */
+            hp_max: number;
+            /** Id */
+            id: string;
+            /** Ignited */
+            ignited: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Target Kind
+             * @default object
+             * @constant
+             */
+            target_kind: "object";
+        };
+        /**
+         * ObjectFootprint
+         * @description Whole authored planar rectangle, centred at the battle position.
+         */
+        ObjectFootprint: {
+            /** Depth Ft */
+            depth_ft: number;
+            /** Width Ft */
+            width_ft: number;
+        };
+        /**
+         * ObjectMovementApplication
+         * @description Paid source snapshot staged before creature movement, then resolved once.
+         */
+        ObjectMovementApplication: {
+            /** Combat Id */
+            combat_id: string;
+            /** Plan Fingerprint */
+            plan_fingerprint?: string | null;
+            result?: components["schemas"]["ObjectMovementResult"] | null;
+            /** Snapshot Fingerprint */
+            snapshot_fingerprint: string;
+            /** Staged Geometry Revision */
+            staged_geometry_revision: number;
+            /** Staged Position */
+            staged_position: {
+                [key: string]: number;
+            };
+        };
+        /** ObjectMovementResult */
+        ObjectMovementResult: {
+            /** Blocked By */
+            blocked_by?: string | null;
+            /** Distance Ft */
+            distance_ft: number;
+            /**
+             * Effect
+             * @default forced_movement
+             * @constant
+             */
+            effect: "forced_movement";
+            /** From */
+            from: {
+                [key: string]: number;
+            };
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Path */
+            path: {
+                [key: string]: number;
+            }[];
+            /**
+             * Requested Distance Ft
+             * @default 10
+             * @constant
+             */
+            requested_distance_ft: 10;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "moved" | "blocked" | "cancelled";
+            /**
+             * Target Kind
+             * @default object
+             * @constant
+             */
+            target_kind: "object";
+            /** To */
+            to: {
+                [key: string]: number;
+            } | null;
+        };
+        /** ObjectiveCell */
+        ObjectiveCell: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
         };
         /** ObjectiveProgress */
         ObjectiveProgress: {
@@ -6585,6 +7417,124 @@ export interface components {
              * @enum {string}
              */
             path: "know-your-enemy" | "prepared-spells" | "narrative-activity" | "weapon-bond" | "pact-tome/replacement";
+        };
+        /** PhysicalBreak */
+        PhysicalBreak: {
+            /** Description */
+            description: string;
+            /** Dimensions Inches */
+            dimensions_inches: number[];
+            /** Id */
+            id: string;
+            /** Parts Present */
+            parts_present: boolean;
+            /**
+             * Repaired
+             * @default false
+             */
+            repaired: boolean;
+            /** Required Part Ids */
+            required_part_ids?: string[];
+        };
+        /**
+         * PhysicalCreature
+         * @description Runtime body identity, never a monster-template or narrative alias.
+         */
+        PhysicalCreature: {
+            /** Actor Id */
+            actor_id: string;
+        };
+        /** PhysicalDamage */
+        PhysicalDamage: {
+            /** Breaks */
+            breaks: components["schemas"]["PhysicalBreak"][];
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+        };
+        /**
+         * PhysicalPart
+         * @description One authored fragment; inventory ownership is resolved by its live ID.
+         */
+        PhysicalPart: {
+            /** Item Id */
+            item_id?: string | null;
+            /**
+             * Joined
+             * @default false
+             */
+            joined: boolean;
+            /** Target */
+            target: components["schemas"]["MendingTarget"] | components["schemas"]["MendingWorldTarget"];
+            /** Weight Lb */
+            weight_lb: number;
+        };
+        /**
+         * PhysicalScene
+         * @description Trusted exploration geometry, never a player's claimed distance.
+         *
+         *     Exact scene/location/plane anchors prevent reuse after travel. Positions use
+         *     the existing five-foot grid convention; missing geometry never means touch.
+         */
+        PhysicalScene: {
+            /** Grid Data */
+            grid_data?: {
+                [key: string]: string;
+            };
+            /** Height */
+            height?: number | null;
+            /** Location Id */
+            location_id: string | null;
+            /** Plane */
+            plane: string;
+            /** Positions */
+            positions?: {
+                [key: string]: components["schemas"]["TouchPosition"];
+            };
+            /** Scene */
+            scene: string | null;
+            /** Width */
+            width?: number | null;
+        };
+        /** PlantProfile */
+        PlantProfile: {
+            /** Applications */
+            applications?: {
+                [key: string]: components["schemas"]["BlightPlantApplication"];
+            };
+            /** Con Save Bonus */
+            con_save_bonus?: number | null;
+            /**
+             * Damage Threshold
+             * @default 0
+             */
+            damage_threshold: number;
+            /**
+             * Geometry Revision
+             * @default 0
+             */
+            geometry_revision: number;
+            /** Hp Current */
+            hp_current?: number | null;
+            /** Hp Max */
+            hp_max?: number | null;
+            /** Magical */
+            magical?: boolean | null;
+            /** Necrotic Response */
+            necrotic_response?: ("normal" | "resistant" | "immune" | "vulnerable") | null;
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+            /**
+             * Withered
+             * @default false
+             */
+            withered: boolean;
         };
         /** PlayerActionRequest */
         PlayerActionRequest: {
@@ -7000,6 +7950,29 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** RestConditions */
+        RestConditions: {
+            /**
+             * Can Sleep
+             * @default true
+             */
+            can_sleep: boolean;
+            /**
+             * Food Available
+             * @default true
+             */
+            food_available: boolean;
+            /**
+             * Rest Allowed
+             * @default true
+             */
+            rest_allowed: boolean;
+            /**
+             * Water Available
+             * @default true
+             */
+            water_available: boolean;
+        };
         /** RestHitDieRequest */
         RestHitDieRequest: {
             /** Character Id */
@@ -7248,6 +8221,19 @@ export interface components {
              */
             status: "present" | "elsewhere" | "active" | "return_pending" | "departed";
         };
+        /** SceneVisual */
+        SceneVisual: {
+            /**
+             * Asset Id
+             * @enum {unknown}
+             */
+            asset_id?: null | "none" | "camp-v1" | "cave-v1" | "harbor-v1" | "room-v1" | "settlement-v1" | "stone-interior-v1" | "tavern-v1" | "underground-v1" | "woodland-v1";
+            /**
+             * Environment
+             * @enum {unknown}
+             */
+            environment?: null | "neutral" | "camp" | "cave" | "harbor" | "room" | "settlement" | "stone" | "tavern" | "underground" | "woodland";
+        };
         /** SecondWindCommand */
         SecondWindCommand: {
             /** Combat Id */
@@ -7283,6 +8269,15 @@ export interface components {
             item_name: string;
             /** Request Id */
             request_id?: string | null;
+        };
+        /** SessionChronicle */
+        SessionChronicle: {
+            header: components["schemas"]["ChronicleHeader"];
+            /** Highlights */
+            highlights: components["schemas"]["ChronicleHighlight"][];
+            /** Party Honors */
+            party_honors: components["schemas"]["ChronicleHonor"][];
+            stats: components["schemas"]["ChronicleStats"];
         };
         /**
          * SessionDetail
@@ -8025,6 +9020,46 @@ export interface components {
              */
             type: "narrative_beat";
         };
+        /** StudioClueLayers */
+        StudioClueLayers: {
+            /** Dm Count */
+            dm_count: number;
+            /** Party Count */
+            party_count: number;
+        };
+        /** StudioCrisis */
+        StudioCrisis: {
+            /** Description */
+            description: string;
+            /** Due Minute */
+            due_minute: number;
+            /** Id */
+            id: string;
+        };
+        /** StudioEdge */
+        StudioEdge: {
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+        };
+        /** StudioScene */
+        StudioScene: {
+            /** Has Combat */
+            has_combat: boolean;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Npc Names */
+            npc_names: string[];
+            /** Order */
+            order: number;
+            /** Prop Kinds */
+            prop_kinds: ("brazier" | "chandelier" | "oil_barrel" | "barricade" | "alarm_bell")[];
+            /** Whisper Skills */
+            whisper_skills: ("insight" | "perception" | "investigation" | "arcana" | "religion" | "history" | "nature" | "survival" | "medicine")[];
+        };
         /** SubclassChoiceDefinition */
         SubclassChoiceDefinition: {
             /** Default */
@@ -8231,6 +9266,23 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** VeteranSummary */
+        VeteranSummary: {
+            /** Background */
+            background?: string | null;
+            /** Char Class */
+            char_class: string;
+            /** Chronicle Legacy */
+            chronicle_legacy?: components["schemas"]["CharacterLegacyEntry"][];
+            /** Id */
+            id: string;
+            /** Level */
+            level: number;
+            /** Name */
+            name: string;
+            /** Race */
+            race: string;
+        };
         /** VisibleAppearance */
         VisibleAppearance: {
             /** Can Touch */
@@ -8321,6 +9373,118 @@ export interface components {
             /** Id */
             id: string;
         };
+        /** WorldClock */
+        WorldClock: {
+            /**
+             * Elapsed Minutes
+             * @default 0
+             */
+            elapsed_minutes: number;
+            /** Last Long Rest Started */
+            last_long_rest_started?: {
+                [key: string]: number;
+            };
+            /**
+             * Subminute Rounds
+             * @default 0
+             */
+            subminute_rounds: number;
+        };
+        /** WorldEntity */
+        WorldEntity: {
+            /** Cleanable Volume Cu Inches */
+            cleanable_volume_cu_inches?: number | null;
+            exploration_observer?: components["schemas"]["ExplorationObserver"] | null;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "location" | "object" | "npc";
+            /** Location Id */
+            location_id?: string | null;
+            /** Name */
+            name: string;
+            object_combat?: components["schemas"]["ObjectCombatProfile"] | null;
+            physical_creature?: components["schemas"]["PhysicalCreature"] | null;
+            physical_damage?: components["schemas"]["PhysicalDamage"] | null;
+            physical_part?: components["schemas"]["PhysicalPart"] | null;
+            plant?: components["schemas"]["PlantProfile"] | null;
+            /** State */
+            state?: {
+                [key: string]: string | number | boolean | null;
+            };
+            statistics?: components["schemas"]["CreatureStatistics"] | null;
+            visibility?: components["schemas"]["FactVisibility"];
+        };
+        /** WorldEvent */
+        WorldEvent: {
+            /** Casting Location Ids */
+            casting_location_ids?: string[];
+            /** Description */
+            description: string;
+            /** Due Minute */
+            due_minute: number;
+            effects?: components["schemas"]["WorldPatch"];
+            /**
+             * Fired
+             * @default false
+             */
+            fired: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Interrupts Casting
+             * @default false
+             */
+            interrupts_casting: boolean;
+            /**
+             * Interrupts Observation
+             * @default false
+             */
+            interrupts_observation: boolean;
+            /**
+             * Interrupts Rest
+             * @default false
+             */
+            interrupts_rest: boolean;
+            npc_long_rest?: components["schemas"]["NpcLongRestEvent"] | null;
+            /** Observation Location Ids */
+            observation_location_ids?: string[];
+            /** Rest Location Ids */
+            rest_location_ids?: string[];
+            visibility?: components["schemas"]["FactVisibility"];
+        };
+        /** WorldFact */
+        WorldFact: {
+            /** Id */
+            id: string;
+            /** Source Action Id */
+            source_action_id?: string | null;
+            /** Subject Id */
+            subject_id: string;
+            /** Text */
+            text: string;
+            /**
+             * Updated At Minute
+             * @default 0
+             */
+            updated_at_minute: number;
+            visibility?: components["schemas"]["FactVisibility"];
+        };
+        /** WorldPatch */
+        WorldPatch: {
+            /** Entities */
+            entities?: components["schemas"]["WorldEntity"][];
+            /** Facts */
+            facts?: components["schemas"]["WorldFact"][];
+            /** Location Rest Conditions */
+            location_rest_conditions?: {
+                [key: string]: components["schemas"]["RestConditions"];
+            };
+            rest_conditions?: components["schemas"]["RestConditions"] | null;
+        };
         /** WorldReturnCommand */
         WorldReturnCommand: {
             /** Character Id */
@@ -8397,6 +9561,28 @@ export interface components {
             entries: components["schemas"]["WorldReturnEntry"][];
             /** Session Revision */
             session_revision: number;
+        };
+        /** WorldState */
+        WorldState: {
+            clock?: components["schemas"]["WorldClock"];
+            /** Entities */
+            entities?: {
+                [key: string]: components["schemas"]["WorldEntity"];
+            };
+            /** Events */
+            events?: {
+                [key: string]: components["schemas"]["WorldEvent"];
+            };
+            /** Facts */
+            facts?: {
+                [key: string]: components["schemas"]["WorldFact"];
+            };
+            /** Location Rest Conditions */
+            location_rest_conditions?: {
+                [key: string]: components["schemas"]["RestConditions"];
+            };
+            physical_scene?: components["schemas"]["PhysicalScene"] | null;
+            rest_conditions?: components["schemas"]["RestConditions"];
         };
     };
     responses: never;
@@ -8719,6 +9905,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_veterans_characters_veterans_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VeteranSummary"][];
                 };
             };
         };
@@ -12453,6 +13659,72 @@ export interface operations {
             };
         };
     };
+    get_chronicle_game_sessions__session_id__chronicle_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionChronicle"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    commemorate_game_sessions__session_id__chronicle_commemorate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ChronicleCommemorateRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionChronicle"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     cast_exploration_color_spray_game_sessions__session_id__color_spray_post: {
         parameters: {
             query?: never;
@@ -13386,6 +14658,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModuleUploadResponse"];
+                };
+            };
+        };
+    };
+    compile_module_modules_studio_compile_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModuleStudioCompileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModuleStudioCompileResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_module_modules_studio_publish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModuleStudioPublishRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModuleUploadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

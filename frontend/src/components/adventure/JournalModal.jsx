@@ -430,7 +430,7 @@ function Pill({ children, tone = 'default' }) {
   return <span className={`journal-pill ${tone}`}>{children}</span>
 }
 
-export default function JournalModal({ session, room, text, loading, initialSection = '', onGenerate, onClose }) {
+export default function JournalModal({ session, room, text, loading, initialSection = '', onGenerate, onClose, onOpenChronicle }) {
   const journal = buildJournalSections(session, room)
   const companionsSectionRef = useRef(null)
   const cluesSectionRef = useRef(null)
@@ -462,6 +462,8 @@ export default function JournalModal({ session, room, text, loading, initialSect
         </h3>
         <button type="button" onClick={onClose} aria-label="关闭卷宗">×</button>
       </div>
+
+      {onOpenChronicle && <button type="button" className="btn-ghost" onClick={onOpenChronicle}>📜 编年史画报</button>}
 
       <div className="journal-dossier-summary" role="status" aria-label="卷宗概览">
         {dossierSummary.map(item => (

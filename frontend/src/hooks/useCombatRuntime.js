@@ -129,7 +129,7 @@ export function useCombatRuntime({
     // A snapshot can confirm the battlefield is gone before the original
     // command receipt arrives. Keep its recovery control mounted across reload.
     if (!hasUnconfirmedReturnCommand(sessionId) && !aiTurnCommands.pending(sessionId, myUserId)
-        && !['objective_success', 'objective_failed'].includes(outcome)) {
+        && !['victory', 'defeat', 'objective_success', 'objective_failed'].includes(outcome)) {
       navigate?.(`/adventure/${sessionId}`)
     }
   }, [

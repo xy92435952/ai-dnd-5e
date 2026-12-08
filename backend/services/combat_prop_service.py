@@ -301,7 +301,7 @@ async def resolve_prop_interaction(db, session, combat, actor, req):
     origin = (combat.entity_positions or {}).get(str(actor.id))
     if not origin or is_banished(actor):
         raise HTTPException(400, '行动者不在这个战场。')
-    dice = {'kind': 'prop', 'prop_id': prop['id'], 'interaction': req.interaction}
+    dice = {'kind': 'prop', 'prop_id': prop['id'], 'interaction': req.interaction, 'prop_activated': False}
     if req.interaction == 'attack':
         attack = await _attack_prop(db, session, combat, actor, prop, origin, is_ranged=req.is_ranged)
         dice['attack'] = attack
@@ -309,6 +309,7 @@ async def resolve_prop_interaction(db, session, combat, actor, req):
         activated = attack['hit'] and (prop['hp_current'] == 0 or prop['kind'] == 'alarm_bell'
             or (prop['kind'] == 'oil_barrel' and fire))
         if activated:
+            dice['prop_activated'] = True
             dice.update(await _activate(db, session, combat, actor, origin, grid, prop, attack=True, fire=fire))
         narration = '击中' if attack['hit'] else '未击中'
     else:
@@ -321,6 +322,7 @@ async def resolve_prop_interaction(db, session, combat, actor, req):
         check = roll_skill_check(character_roll_view(actor), skill, prop['check_dc'])
         dice['check'] = check
         if check['success']:
+            dice['prop_activated'] = True
             if req.interaction == 'sabotage':
                 prop['state'] = 'disabled'
             else:

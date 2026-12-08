@@ -322,9 +322,18 @@ async def leave_combat_clock(db, session, combat):
     return final_elapsed
 
 
-async def finish_combat_clock(db, session, combat, *, exit_origin=None):
+async def finish_combat_clock(db, session, combat, *, exit_origin=None, outcome=None):
     """Close a terminal encounter, then settle any fall that expired on its final tick."""
     await leave_combat_clock(db, session, combat)
     session.combat_active = False
+    if combat is not None and outcome in ('victory', 'objective_success', 'defeat', 'objective_failed'):
+        raw = session.game_state or {}
+        encounters = dict(raw.get('chronicle_encounters') or {})
+        encounters[str(combat.id)] = {
+            'outcome': outcome,
+            'location_id': (raw.get('location_graph') or {}).get('current_location_id'),
+        }
+        session.game_state = {**raw, 'chronicle_encounters': encounters}
+        flag_modified(session, 'game_state')
     from services.feather_fall_expiration_service import finish_battle_exit_feather_fall_expirations
     return await finish_battle_exit_feather_fall_expirations(db, session, combat, origin=exit_origin)

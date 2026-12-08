@@ -16,6 +16,7 @@ from models import Character, CombatState, Session
 from services.gameplay_lock import gameplay_session_lock
 from services.combat_death_save_service import turn_token
 from services.progression_service import character_advancement
+from schemas.chronicle import VeteranSummary, legacy_entries
 from schemas.character_requests import (
     CreateCharacterRequest,
     EldritchInvocationLearningCommand,
@@ -85,6 +86,21 @@ async def generate_party(
 ):
     """生成 AI 队友，自动应用种族加值和熟练。"""
     return await _generate_ai_party(db=db, req=req, user_id=user_id)
+
+
+@router.get("/veterans", response_model=list[VeteranSummary])
+async def list_veterans(db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+    characters = await db.scalars(select(Character).where(Character.user_id == user_id)
+        .order_by(Character.created_at.desc(), Character.id))
+    veterans = []
+    for char in characters:
+        legacy = legacy_entries(char)
+        if legacy or char.session_id:
+            veterans.append(VeteranSummary(
+                id=char.id, name=char.name, race=char.race, char_class=char.char_class,
+                level=char.level, background=char.background, chronicle_legacy=legacy,
+            ))
+    return veterans
 
 
 @router.get("/{character_id}", response_model=CharacterDetail)

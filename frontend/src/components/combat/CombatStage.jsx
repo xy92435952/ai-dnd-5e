@@ -12,6 +12,7 @@ import '../../styles/diorama-battlefield.css'
 const DioramaBattlefield = lazy(() => import('./DioramaBattlefield'))
 
 export default function CombatStage({
+  sessionId,
   theme = 'dungeon',
   encounterResult,
   feedback,
@@ -248,6 +249,7 @@ export default function CombatStage({
       ))}
 
       <CombatOutcomeOverlay
+        sessionId={sessionId}
         combatOver={combatOver}
         encounterResult={encounterResult}
         recoverableThrownWeapons={recoverableThrownWeapons}

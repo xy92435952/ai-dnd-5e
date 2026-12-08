@@ -7,6 +7,7 @@ const {
   roomSetupMock,
   claimCharMock,
   optionsMock,
+  veteransMock,
   createMock,
   generatePartyMock,
   createSessionMock,
@@ -15,6 +16,7 @@ const {
   roomSetupMock: vi.fn(),
   claimCharMock: vi.fn(),
   optionsMock: vi.fn(),
+  veteransMock: vi.fn().mockResolvedValue([]),
   createMock: vi.fn(),
   generatePartyMock: vi.fn(),
   createSessionMock: vi.fn(),
@@ -26,6 +28,7 @@ vi.mock('../../api/client', () => ({
   },
   charactersApi: {
     options: optionsMock,
+    veterans: veteransMock,
     create: createMock,
     generateParty: generatePartyMock,
   },
@@ -369,6 +372,24 @@ describe('CharacterCreate shell polish', () => {
     fireEvent.click(await screen.findByTestId('legend-forge'))
     expect(await screen.findByTestId('adventure-route')).toHaveTextContent('adventure loaded')
 
+    cleanup()
+  })
+
+  it('submits the selected veterans legacy with the normal character creation flow', async () => {
+    veteransMock.mockResolvedValueOnce([
+      { id: 'veteran', name: '安朵', background: '士兵', chronicle_legacy: [{ title: '破晓天命掷骰者' }] },
+      { id: 'no-legacy', name: '新秀', chronicle_legacy: [] },
+    ])
+    renderCreate()
+    const inherit = await screen.findByRole('combobox', { name: '传承老兵印记' })
+    expect(screen.getByRole('option', { name: '安朵 · 破晓天命掷骰者' })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: '新秀' })).not.toBeInTheDocument()
+    fireEvent.change(inherit, { target: { value: 'veteran' } })
+    await fillAndAdvanceToConfirm()
+    fireEvent.click(screen.getByRole('button', { name: /确认并选择队伍/ }))
+    await waitFor(() => expect(createMock).toHaveBeenCalledWith(expect.objectContaining({
+      inherit_from_character_id: 'veteran', name: 'Mira',
+    })))
     cleanup()
   })
 

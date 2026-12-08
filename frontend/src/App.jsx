@@ -4,6 +4,7 @@ import Login from './pages/Login'
 import { useAuthToken } from './hooks/useAuthToken'
 import { useUser } from './hooks/useUser'
 const Home = lazy(() => import('./pages/Home'))
+const ModuleStudio = lazy(() => import('./pages/ModuleStudio'))
 const CharacterCreate = lazy(() => import('./pages/CharacterCreate'))
 const Adventure = lazy(() => import('./pages/Adventure'))
 const Combat = lazy(() => import('./pages/Combat'))
@@ -93,6 +94,7 @@ export default function App() {
       <Suspense fallback={<main className="route-loading" role="status">正在展开冒险卷轴…</main>}><Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />
+        <Route path="/studio" element={<ProtectedRoute><ModuleStudio /></ProtectedRoute>} />
         <Route path="/setup/:moduleId" element={<ProtectedRoute><CharacterCreate /></ProtectedRoute>} />
         <Route path="/adventure/:sessionId" element={<ProtectedRoute><Adventure /></ProtectedRoute>} />
         <Route path="/combat/:sessionId" element={<ProtectedRoute><Combat /></ProtectedRoute>} />

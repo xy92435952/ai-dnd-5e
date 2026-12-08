@@ -54,8 +54,13 @@ async def _standard_action(db, session_id, user_id, req, *, kind, settle):
     over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session_id,
         enemies=list((session.game_state or {}).get('enemies') or []), check_combat_over=check_combat_over)
     encounter = (session.game_state or {}).get('last_encounter_result') if over else None
+    evidence = {
+        **resolved['dice_result'], 'actor_character_id': str(actor.id), 'combat_id': str(combat.id),
+    }
+    if kind == 'parley':
+        evidence['surrendered_ids'] = [target['target_id'] for target in resolved['target_states']]
     log = GameLog(session_id=session_id, role='system', content=resolved['narration'], log_type='combat',
-        dice_result=resolved['dice_result'])
+                  dice_result=evidence)
     db.add(log)
     await db.flush()
     response = {**resolved, 'action': kind, 'actor_id': req.entity_id, 'actor_name': actor.name,

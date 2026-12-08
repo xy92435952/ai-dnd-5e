@@ -108,11 +108,18 @@ def build_encounter_templates_from_module(
     for scene_index, scene in enumerate(scenes):
         if not isinstance(scene, dict):
             continue
-        explicit = _explicit_scene_monsters(scene, monsters)
-        matched = explicit or _matched_scene_monsters(scene, monsters)
-        if matched:
-            selected = matched if explicit else _expand_scene_roster(scene, matched, monsters)
-            templates.append(_build_template(
+        start = scene.get("combat_start") if parsed.get("authored_schema_version") == 1 else None
+        formation = (start or {}).get("enemies") if isinstance(start, dict) else None
+        if formation:
+            by_id = {monster.get("id"): monster for monster in monsters}
+            selected = [by_id[monster_id] for monster_id, slots in formation.items()
+                        if monster_id in by_id for _ in slots]
+        else:
+            explicit = _explicit_scene_monsters(scene, monsters)
+            matched = explicit or _matched_scene_monsters(scene, monsters)
+            selected = matched if explicit or not matched else _expand_scene_roster(scene, matched, monsters)
+        if selected:
+            template = _build_template(
                 parsed=parsed,
                 scene=scene,
                 scene_index=scene_index,
@@ -120,7 +127,12 @@ def build_encounter_templates_from_module(
                 monsters=selected,
                 template_index=len(templates),
                 source="module_scene",
-            ))
+            )
+            if formation:
+                template["authored_formation"] = True
+                template["initial_enemies"] = [{"name": monster["name"], "monster_id": monster["id"]}
+                                               for monster in selected]
+            templates.append(template)
 
     if not templates:
         scene_index = _best_combat_scene_index(scenes)
@@ -217,7 +229,7 @@ def attach_party_balance_to_template(
     environment_pressure = _environment_pressure(template)
     target = _target_difficulty(template)
     recommendation = _balance_recommendation(estimate.get("difficulty"), target)
-    roster_tuning = _tune_initial_enemy_roster(template, party, parsed or {}, target)
+    roster_tuning = None if template.get("authored_formation") else _tune_initial_enemy_roster(template, party, parsed or {}, target)
     template["party_balance"] = {
         "target_difficulty": target,
         "estimated_difficulty": estimate.get("difficulty"),

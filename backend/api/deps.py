@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from models import Session, Character, GameLog, CombatState, Module, SessionMember
+from schemas.chronicle import legacy_entries
 from services.dnd_rules import (
     get_effective_derived,
     get_effective_hp_base,
@@ -165,6 +166,7 @@ def char_brief(char: Character) -> dict:
         "base_hp_max":      base_hp_max,
         "ac":               derived.get("ac", 10),
         "is_player":        char.is_player,
+        "chronicle_legacy": legacy_entries(char),
         "spell_slots":      char.spell_slots or {},
         "proficient_skills":char.proficient_skills or [],
         "proficient_saves": char.proficient_saves or [],

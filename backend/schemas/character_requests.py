@@ -18,6 +18,7 @@ class AbilityScores(BaseModel):
 
 
 class CreateCharacterRequest(CharacterAppearance):
+    inherit_from_character_id: str | None = Field(default=None, min_length=1, max_length=100)
     illusion_cantrip: str | None = Field(default=None, min_length=1, max_length=120)
     magical_secrets: dict[GrantId, list[str]] | None = Field(default=None, max_length=4)
     model_config = ConfigDict(extra='ignore')

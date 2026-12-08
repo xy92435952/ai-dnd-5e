@@ -9,6 +9,7 @@ from config import settings
 from database import init_db
 from api.auth import router as auth_router
 from api.modules import router as modules_router
+from api.module_studio import router as module_studio_router
 from api.character_inventory import router as character_inventory_router
 from api.character_observation import router as character_observation_router
 from api.character_features import router as character_features_router
@@ -69,6 +70,7 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(modules_router)
+app.include_router(module_studio_router)
 from api.module_art import router as module_art_router
 app.include_router(module_art_router)
 from api.portrait_generation import router as portrait_generation_router

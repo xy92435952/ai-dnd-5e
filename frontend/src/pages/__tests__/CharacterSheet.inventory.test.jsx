@@ -180,6 +180,20 @@ describe('CharacterSheet inventory integration', () => {
     expect(screen.queryByRole('button', { name: '确认升级结果' })).not.toBeInTheDocument()
   })
 
+  it('displays a characters inherited title, scar, and source module', async () => {
+    charactersGetMock.mockResolvedValueOnce({ ...characterFixture, chronicle_legacy: [{
+      id: 'old-memory', title: '兵不血刃的调停官', scar: '暗金誓约印记', module_name: '灰灯矿井',
+    }] })
+    render(<MemoryRouter initialEntries={['/character/char-1']}>
+      <Routes><Route path="/character/:characterId" element={<CharacterSheet />} /></Routes>
+    </MemoryRouter>)
+    const legacy = await screen.findByRole('region', { name: '传奇头衔与伤疤传承' })
+    expect(within(legacy).getByText('兵不血刃的调停官')).toBeInTheDocument()
+    expect(within(legacy).getByText('暗金誓约印记')).toBeInTheDocument()
+    expect(within(legacy).getByText('来自「灰灯矿井」')).toBeInTheDocument()
+    cleanup()
+  })
+
   it('renders responsive sheet shell and major stat grids', async () => {
     const detailedCharacter = {
       ...characterFixture,

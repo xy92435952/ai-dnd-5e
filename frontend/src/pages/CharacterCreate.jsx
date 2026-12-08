@@ -6,6 +6,7 @@ import EntityMedallion from '../components/EntityMedallion'
 import { defaultPortrait } from '../utils/characterArt'
 import { creationStepIssues, recommendedStandardArray } from '../utils/characterCreateGuidance'
 import '../styles/ui-completion.css'
+import '../styles/session-chronicle.css'
 import starterCharacters from '../data/starterCharacters.json'
 import LegendForge from '../components/LegendForge'
 import {
@@ -47,6 +48,19 @@ export default function CharacterCreate() {
     class_cantrips:{}, class_spells:{}, starting_cantrips_count:{}, starting_spells_count:{},
     spellcaster_classes:[],
   })
+  const [veterans, setVeterans] = useState([])
+  const [veteranId, setVeteranId] = useState('')
+  const veteran = veterans.find(candidate => candidate.id === veteranId)
+
+  useEffect(() => {
+    if (!charactersApi.veterans) return
+    const controller = new AbortController()
+    charactersApi.veterans(controller.signal).then(rows => {
+      if (!controller.signal.aborted) setVeterans(rows.filter(row => row.chronicle_legacy?.length))
+    }).catch(() => {})
+    return () => controller.abort()
+  }, [])
+
   const [step, setStep] = useState(1)
   const stepPanelRef = useRef(null)
   const previousStepRef = useRef(step)
@@ -272,6 +286,7 @@ export default function CharacterCreate() {
       }
       const char = await charactersApi.create({
         module_id:         moduleId,
+        ...(veteran ? { inherit_from_character_id: veteran.id } : {}),
         ...(roomSessionId ? { room_session_id: roomSessionId } : {}),
         spell_sources: rules.spell_sources,
         name:              form.name,
@@ -618,7 +633,27 @@ export default function CharacterCreate() {
         </aside>
       )}
       {step === 2 && recommendation && <aside className="create-starter"><p>可采用偏向当前职业的标准数组，再自行调整。近战、远程等不同玩法仍可重新分配。</p><button type="button" className="btn-ghost" onClick={applyRecommendedAbilities}>采用职业推荐属性</button></aside>}
-      {step === 1 && <CharacterCreateStepBasics ctx={ctx} />}
+      {step === 1 && (
+        <>
+          <CharacterCreateStepBasics ctx={ctx} />
+          {veterans.length > 0 && <div className="panel-ornate character-legacy-panel">
+            <label className="character-legacy-select">传承老兵印记
+              <select value={veteranId} onChange={event => setVeteranId(event.target.value)}>
+                <option value="">不继承</option>
+                {veterans.map(candidate => <option key={candidate.id} value={candidate.id}>
+                  {candidate.name} · {candidate.chronicle_legacy.at(-1).title}
+                </option>)}
+              </select>
+            </label>
+            {veteran && (
+              <button className="btn-ghost" type="button" onClick={() => setForm(previous => ({
+                ...previous, name: veteran.name,
+                background: options.backgrounds.includes(veteran.background) ? veteran.background : previous.background,
+              }))}>沿用老兵姓名与可用背景</button>
+            )}
+          </div>}
+        </>
+      )}
       {step === 1 && <RulesPanel rules={rules} onChange={isMultiplayerCreate || savedCharId ? undefined : setRules} />}
       {step === 2 && <CharacterCreateStepAbilities ctx={ctx} />}
       {step === 3 && <CharacterCreateStepSkills ctx={ctx} />}

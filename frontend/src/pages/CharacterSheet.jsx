@@ -54,6 +54,7 @@ import {
   normalizeFeatAbility,
 } from '../utils/characterCreate'
 import '../styles/character-folio-v2.css'
+import '../styles/session-chronicle.css'
 
 // ── 常量 ──────────────────────────────────────────────────
 const ABILITY_LABELS = {
@@ -469,6 +470,19 @@ export default function CharacterSheet() {
           </div>
           <CharacterAppearanceSettings key={char.id} character={char} onSaved={updated => setChar(previous => ({ ...previous, ...updated }))} />
         </section>
+
+        {char.chronicle_legacy?.length > 0 && (
+          <section className="panel-ornate character-legacy-panel" aria-label="传奇头衔与伤疤传承">
+            <h2 className="character-sheet-section-title">传奇头衔与伤疤传承</h2>
+            <ul className="character-legacy-list">
+              {[...char.chronicle_legacy].reverse().map(entry => <li key={entry.id}>
+                <strong>{entry.title}</strong>
+                <p>{entry.scar}</p>
+                <small>来自「{entry.module_name}」</small>
+              </li>)}
+            </ul>
+          </section>
+        )}
 
         {/* ── Core Stats Row ── */}
         <section className="character-sheet-core-grid" aria-label="核心数值" role="list">

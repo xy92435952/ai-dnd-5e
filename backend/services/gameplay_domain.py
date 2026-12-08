@@ -141,7 +141,9 @@ def public_gameplay_state(session, *, viewer_character_id: CharacterView = None)
     public["progression"] = {
         "mode": "milestone",
         "milestones": [{"id": item.id, "title": item.title, "target_level": item.target_level,
-                        "achieved": item.id in state.progression.awards}
+                        "achieved": item.id in state.progression.awards,
+                        **({"achieved_at": state.progression.awards[item.id].awarded_at}
+                           if item.id in state.progression.awards and state.progression.awards[item.id].awarded_at else {})}
                        for item in state.progression.milestones.values() if visible(item)],
         "level_caps": state.progression.level_caps,
     }

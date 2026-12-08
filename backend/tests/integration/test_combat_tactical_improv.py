@@ -78,6 +78,10 @@ async def test_prop_settlement_is_authoritative_and_retryable(client, db_session
     await db_session.refresh(session)
     assert combat.turn_states[intent['entity_id']]['action_used'] is True
     assert session.combat_revision == data['combat_revision'] == 1
+    chronicle = await client.get(f'/game/sessions/{session.id}/chronicle', headers=headers)
+    assert chronicle.status_code == 200, chronicle.text
+    assert chronicle.json()['stats']['props_triggered'] == 1
+    assert any(row['kind'] == 'prop' for row in chronicle.json()['highlights'])
     if terrain:
         coords = '7_5' if kind == 'brazier' and interaction == 'trigger' else '6_5'
         assert combat.grid_data[coords]['terrain'] == terrain
@@ -175,6 +179,13 @@ async def test_parley_refusal_or_victory_retains_survivors(client, db_session, b
     assert world['captive'].state['life_state'] == 'unconscious'
     assert not session.game_state['enemies'][0].get('concentration')
     assert session.combat_revision == 1 and session.session_revision == 1
+    assert session.game_state['chronicle_encounters'][record['combat_id']]['outcome'] == 'victory'
+    chronicle = await client.get(f'/game/sessions/{session.id}/chronicle', headers=headers)
+    assert chronicle.status_code == 200, chronicle.text
+    assert chronicle.json()['header']['combat_victories'] == 1
+    assert chronicle.json()['stats']['enemies_subdued'] == 2
+    assert chronicle.json()['stats']['nat20_count'] == 1
+    assert chronicle.json()['highlights'][-1]['kind'] == 'parley'
 
 
 async def test_surrendered_enemy_is_skipped_while_another_enemy_remains(client, db_session, battle, monkeypatch):

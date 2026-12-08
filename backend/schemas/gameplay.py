@@ -321,6 +321,7 @@ class MilestoneAward(DomainModel):
     milestone_id: str
     target_level: int
     awarded_at_minute: int
+    awarded_at: str | None = Field(default=None, exclude_if=lambda value: value is None)
     character_ids: list[str]
 
 

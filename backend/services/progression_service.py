@@ -1,4 +1,6 @@
 """Earned advancement comes from authored milestones and persisted game facts."""
+from datetime import datetime, timezone
+
 from fastapi import HTTPException
 from pydantic import ValidationError
 
@@ -42,7 +44,9 @@ def evaluate_milestones(session, characters) -> list[MilestoneAward]:
         if not all(_satisfied(requirement, state, session.campaign_state or {}) for requirement in milestone.requirements):
             continue
         award = MilestoneAward(milestone_id=milestone.id, target_level=milestone.target_level,
-                               awarded_at_minute=state.world.clock.elapsed_minutes, character_ids=[c.id for c in characters])
+                               awarded_at_minute=state.world.clock.elapsed_minutes,
+                               awarded_at=datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
+                               character_ids=[c.id for c in characters])
         state.progression.awards[milestone.id] = award
         for character in characters:
             state.progression.level_caps[character.id] = max(character.level, state.progression.level_caps.get(character.id, 0), milestone.target_level)

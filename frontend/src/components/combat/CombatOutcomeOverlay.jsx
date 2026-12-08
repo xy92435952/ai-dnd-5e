@@ -1,7 +1,10 @@
+import { useState } from 'react'
+import SessionChronicleModal from '../SessionChronicleModal'
 import { formatThrownRecoverySummary } from '../../utils/thrownRecovery'
 
 export default function CombatOutcomeOverlay({
   combatOver,
+  sessionId,
   encounterResult,
   resultLoading = false,
   resultError = '',
@@ -13,6 +16,7 @@ export default function CombatOutcomeOverlay({
   onRecoverThrownWeapons = null,
   recoveryError = '',
 }) {
+  const [chronicleOpen, setChronicleOpen] = useState(false)
   if (!combatOver) return null
 
   const isVictory = combatOver === 'victory'
@@ -92,6 +96,10 @@ export default function CombatOutcomeOverlay({
         </div>
       )}
 
+      {sessionId && <button type="button" className="btn-ghost" onClick={() => setChronicleOpen(true)}>
+        📜 生成冒险编年史
+      </button>}
+      {chronicleOpen && <SessionChronicleModal key={sessionId} sessionId={sessionId} onClose={() => setChronicleOpen(false)} />}
       <button type="button" onClick={onReturn} className="btn-gold combat-outcome-return">
         返回冒险
       </button>

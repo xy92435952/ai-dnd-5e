@@ -1,5 +1,6 @@
 import json
 
+from schemas.chronicle import legacy_entries
 from schemas.game_schemas import GameState
 from services.context_builder_multiplayer import build_multiplayer_context
 from services.context_builder_memory import build_adventure_focus
@@ -31,7 +32,7 @@ CHAR_FIELDS = [
     "cantrips", "equipped", "active_effects",
     "proficient_skills", "proficient_saves",
     "feats",
-    "is_player", "personality", "backstory",
+    "is_player", "personality", "backstory", "chronicle_legacy",
     "speech_style", "combat_preference", "catchphrase",
 ]
 
@@ -51,6 +52,7 @@ def build_character_snapshot(char) -> dict:
         "hp_current": char.hp_current,
         "hp_max": derived.get("hp_max", char.hp_current),
         "base_hp_max": base_hp_max,
+        "chronicle_legacy": legacy_entries(char),
         "ac": derived.get("ac", 10),
         "initiative": derived.get("initiative", 0),
         "proficiency_bonus": derived.get("proficiency_bonus", 2),

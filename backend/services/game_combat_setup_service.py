@@ -453,10 +453,6 @@ def _resolve_initial_enemies_from_sources(
     game_state: dict | None = None,
     characters: list | None = None,
 ) -> tuple[list[dict], dict | None]:
-    enemies = _build_enemies_from_initial_items(initial_enemies or [], module)
-    if enemies:
-        return enemies, None
-
     encounter_template = select_current_encounter_template(
         game_state or {},
         get_module_content(module),
@@ -465,6 +461,10 @@ def _resolve_initial_enemies_from_sources(
             for character in characters or []
         ],
     )
+    if not (encounter_template or {}).get("authored_formation"):
+        enemies = _build_enemies_from_initial_items(initial_enemies or [], module)
+        if enemies:
+            return enemies, None
     if encounter_template:
         enemies = _build_enemies_from_initial_items(
             _encounter_template_initial_enemy_items(encounter_template),
