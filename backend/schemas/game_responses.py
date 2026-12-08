@@ -247,6 +247,7 @@ class EntitySnapshot(BaseModel):
     condition_durations: dict[str, Any] = {}
     death_saves: Optional[dict[str, Any]] = None
     life_state: Optional[str] = None
+    surrendered: Optional[bool] = None
     spell_material_status: Optional[dict[str, Optional[str]]] = None
     spell_subtle_material_status: Optional[dict[str, Optional[str]]] = None
     spell_casting_block_reason: Optional[str] = None
@@ -257,6 +258,7 @@ from schemas.encounter_objective import ObjectiveProgress
 
 
 from schemas.combat_responses import SpellConsentView
+from schemas.battlefield import InteractivePropView
 
 
 class CombatStateResponse(BaseModel):
@@ -276,6 +278,7 @@ class CombatStateResponse(BaseModel):
     entities: dict[str, EntitySnapshot] = {}
     objects: list[dict[str, Any]] = []
     plants: list[dict[str, Any]] = []
+    interactive_props: list[InteractivePropView] = []
     ground_items: list[dict[str, Any]] = []
     spell_consents: list[SpellConsentView] = []
     turn_states: dict[str, Any] = {}

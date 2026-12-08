@@ -889,6 +889,11 @@
             "title": "Is Offhand",
             "type": "boolean"
           },
+          "is_ranged": {
+            "default": false,
+            "title": "Is Ranged",
+            "type": "boolean"
+          },
           "lucky_d20_value": {
             "anyOf": [
               {
@@ -914,6 +919,11 @@
               }
             ],
             "title": "Maneuver"
+          },
+          "non_lethal": {
+            "default": false,
+            "title": "Non Lethal",
+            "type": "boolean"
           },
           "request_id": {
             "maxLength": 128,
@@ -3238,6 +3248,11 @@
             "title": "Is Ranged",
             "type": "boolean"
           },
+          "non_lethal": {
+            "default": false,
+            "title": "Non Lethal",
+            "type": "boolean"
+          },
           "request_id": {
             "anyOf": [
               {
@@ -3387,6 +3402,18 @@
             ],
             "title": "Dice Result"
           },
+          "encounter_result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Encounter Result"
+          },
           "hit": {
             "anyOf": [
               {
@@ -3481,6 +3508,17 @@
             ],
             "title": "Maneuver Effect"
           },
+          "non_lethal": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Non Lethal"
+          },
           "outcome": {
             "anyOf": [
               {
@@ -3536,6 +3574,16 @@
             "default": false,
             "title": "Pending Save",
             "type": "boolean"
+          },
+          "prop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InteractivePropView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "raw_damage": {
             "anyOf": [
@@ -3670,6 +3718,151 @@
         "title": "CombatInspectRequest",
         "type": "object"
       },
+      "CombatParleyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "approach": {
+            "enum": [
+              "intimidate",
+              "persuade"
+            ],
+            "title": "Approach",
+            "type": "string"
+          },
+          "argument": {
+            "default": "",
+            "maxLength": 240,
+            "title": "Argument",
+            "type": "string"
+          },
+          "combat_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Combat Id",
+            "type": "string"
+          },
+          "entity_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "expected_turn_token": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Expected Turn Token",
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "target_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Id"
+          }
+        },
+        "required": [
+          "request_id",
+          "combat_id",
+          "expected_turn_token",
+          "entity_id",
+          "approach"
+        ],
+        "title": "CombatParleyRequest",
+        "type": "object"
+      },
+      "CombatPropRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "combat_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Combat Id",
+            "type": "string"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "enum": [
+                  "n",
+                  "ne",
+                  "e",
+                  "se",
+                  "s",
+                  "sw",
+                  "w",
+                  "nw"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          },
+          "entity_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "expected_turn_token": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Expected Turn Token",
+            "type": "string"
+          },
+          "interaction": {
+            "enum": [
+              "trigger",
+              "attack",
+              "sabotage"
+            ],
+            "title": "Interaction",
+            "type": "string"
+          },
+          "is_ranged": {
+            "default": false,
+            "title": "Is Ranged",
+            "type": "boolean"
+          },
+          "prop_id": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Prop Id",
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "combat_id",
+          "expected_turn_token",
+          "entity_id",
+          "prop_id",
+          "interaction"
+        ],
+        "title": "CombatPropRequest",
+        "type": "object"
+      },
       "CombatStateResponse": {
         "additionalProperties": true,
         "description": "对应 api.combat.info.get_combat_state 的返回。",
@@ -3722,6 +3915,14 @@
               "type": "object"
             },
             "title": "Ground Items",
+            "type": "array"
+          },
+          "interactive_props": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/InteractivePropView"
+            },
+            "title": "Interactive Props",
             "type": "array"
           },
           "lair_action_prompt": {
@@ -4616,6 +4817,11 @@
               }
             ],
             "title": "Damage Values"
+          },
+          "non_lethal": {
+            "default": false,
+            "title": "Non Lethal",
+            "type": "boolean"
           },
           "pending_attack_id": {
             "title": "Pending Attack Id",
@@ -5520,6 +5726,17 @@
               }
             ],
             "title": "Spell Subtle Material Status"
+          },
+          "surrendered": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Surrendered"
           }
         },
         "required": [
@@ -8070,6 +8287,101 @@
           "description"
         ],
         "title": "IllusionSoundCue",
+        "type": "object"
+      },
+      "InteractivePropView": {
+        "additionalProperties": false,
+        "properties": {
+          "ac": {
+            "title": "Ac",
+            "type": "integer"
+          },
+          "available_interactions": {
+            "items": {
+              "enum": [
+                "trigger",
+                "attack",
+                "sabotage"
+              ],
+              "type": "string"
+            },
+            "title": "Available Interactions",
+            "type": "array"
+          },
+          "check_dc": {
+            "title": "Check Dc",
+            "type": "integer"
+          },
+          "hp_current": {
+            "title": "Hp Current",
+            "type": "integer"
+          },
+          "hp_max": {
+            "title": "Hp Max",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "brazier",
+              "chandelier",
+              "oil_barrel",
+              "barricade",
+              "alarm_bell"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "intact",
+              "triggered",
+              "spilled",
+              "destroyed",
+              "disabled"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "x": {
+            "exclusiveMaximum": 20.0,
+            "minimum": 0.0,
+            "title": "X",
+            "type": "integer"
+          },
+          "y": {
+            "exclusiveMaximum": 12.0,
+            "minimum": 0.0,
+            "title": "Y",
+            "type": "integer"
+          },
+          "z_ft": {
+            "title": "Z Ft",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "id",
+          "kind",
+          "label",
+          "z_ft",
+          "ac",
+          "hp_max",
+          "hp_current",
+          "check_dc",
+          "state",
+          "available_interactions"
+        ],
+        "title": "InteractivePropView",
         "type": "object"
       },
       "JoinRoomRequest": {
@@ -19063,6 +19375,58 @@
         ]
       }
     },
+    "/game/combat/{session_id}/parley": {
+      "post": {
+        "operationId": "combat_parley_game_combat__session_id__parley_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CombatParleyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CombatActionResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Combat Parley",
+        "tags": [
+          "combat"
+        ]
+      }
+    },
     "/game/combat/{session_id}/predict": {
       "post": {
         "description": "预测一次行动的命中率 / 暴击率 / 期望伤害（v0.10 新增）。\n纯算数，不掷骰、不消耗资源、不改状态。\n仅作为 UI 参考值展示；实际战斗仍以 /attack-roll / /spell-roll 为准。",
@@ -19109,6 +19473,58 @@
           }
         },
         "summary": "Predict Action Endpoint",
+        "tags": [
+          "combat"
+        ]
+      }
+    },
+    "/game/combat/{session_id}/prop-interact": {
+      "post": {
+        "operationId": "prop_interact_game_combat__session_id__prop_interact_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CombatPropRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CombatActionResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Prop Interact",
         "tags": [
           "combat"
         ]

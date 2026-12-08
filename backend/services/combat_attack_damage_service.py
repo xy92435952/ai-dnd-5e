@@ -239,6 +239,7 @@ async def apply_attack_damage_to_target(
     combat=None,
     concentration_continuation=None,
     control_damage_checkpoint=None,
+    non_lethal=False,
 ):
     """Apply final weapon damage to an enemy dict or Character."""
     if target_is_enemy:
@@ -247,7 +248,7 @@ async def apply_attack_damage_to_target(
             return None, None, None
         from services.combat_enemy_damage_service import apply_enemy_injury
         settled = await apply_enemy_injury(db, session=session, session_id=session_id,
-            enemy=enemy, enemies=enemies, damage=damage, combat=combat)
+            enemy=enemy, enemies=enemies, damage=damage, combat=combat, non_lethal=non_lethal)
         return enemy['hp_current'], settled['concentration_log'], settled['target_state']
 
     target_character = await db.get(Character, target_id)
@@ -261,7 +262,7 @@ async def apply_attack_damage_to_target(
         if is_melee
         else 0
     )
-    damage_result = apply_character_damage(target_character, damage, is_critical=is_critical)
+    damage_result = apply_character_damage(target_character, damage, is_critical=is_critical, non_lethal=non_lethal)
     concentration_log = await do_concentration_check(target_character, damage, session_id,
         session=session if concentration_continuation else None, combat=combat,
         continuation=concentration_continuation)

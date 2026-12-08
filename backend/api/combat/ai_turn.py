@@ -815,8 +815,10 @@ async def _ai_combat_turn_locked(
     all_characters = ai_ctx["all_characters"]
     actor_full = ai_ctx["actor_full"]
 
-    # 已死亡：跳过
-    if actor_hp <= 0 and not paid_attack_complete:
+    # A completed or surrendered enemy does not take another turn.
+    from services.world_entity_reconciliation import enemy_life_state
+    surrendered = bool(is_enemy and e and enemy_life_state(e) == 'surrendered')
+    if (actor_hp <= 0 or surrendered) and not paid_attack_complete:
         if resume_attack:
             from services.combat_turn_state_service import save_turn_state
             state = _get_ts(combat, actor_id)
@@ -826,7 +828,7 @@ async def _ai_combat_turn_locked(
         advance_result = await advance_ai_turn(combat, session, db, turn_order, next_index)
         await commit_revisioned(db, session, session_changed=False, combat_changed=True)
         return await _broadcast_ai_turn_result(session, combat, db, {
-            "actor_name": actor_name, "narration": f"{actor_name} 已倒下，跳过回合。",
+            "actor_name": actor_name, "narration": f"{actor_name} 已{'投降' if surrendered else '倒下'}，跳过回合。",
             "actor_id": actor_id,
             "attack_result": {}, "damage": 0, "target_id": None, "target_new_hp": None,
             "next_turn_index": next_index, "round_number": combat.round_number,

@@ -15,6 +15,7 @@ export default function TargetCard({
   inspectBusy = false,
   onInspect = null,
   tokenLabel = '',
+  tacticalActions,
 }) {
   if (!entity) return null
 
@@ -47,6 +48,7 @@ export default function TargetCard({
             <b>{entity.ac}</b>
           </div>
         </div>
+        {tacticalActions}
         <div className="target-summary-strip" role="list" aria-label={`目标摘要 ${entity.name}`}>
           {badges.map(badge => (
             <span

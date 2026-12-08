@@ -145,6 +145,8 @@ async def prepare_fireball_area(db, *, session, combat, caster, caster_id, cente
         point = fireball_point(obj['position'])
         if (point['x'], point['y']) in affected:
             object_ids.append(obj['id'])
-    return {'version': 4, 'kind': 'fireball', 'center': eruption,
+    from services.combat_prop_service import combustible_props
+    fire_props = combustible_props(grid, affected)
+    return {'version': 4, 'kind': 'fireball', 'center': eruption, **({'fire_props': fire_props} if fire_props else {}),
         'creature_ids': creature_ids, 'inorganic_ids': [], 'save_cover': cover,
         'objects': prepare_fireball_object_targets(session, combat, object_ids)}

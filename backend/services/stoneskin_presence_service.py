@@ -120,6 +120,8 @@ def sync_explicit_npc_health(actor, npc, *, authored_statistics=False):
         actor['hp_current'] = npc.statistics.hp_current
     if state.get('dead') is True or state.get('life_state') == 'dead':
         actor['dead'] = True
+    if state.get('life_state') == 'surrendered':
+        actor.update(life_state='surrendered', surrendered=True, dead=False)
     if state.get('life_state') in {'unconscious', 'stable'}:
         actor['life_state'] = state['life_state']
         actor['conditions'] = list(dict.fromkeys([*(actor.get('conditions') or []), 'unconscious']))

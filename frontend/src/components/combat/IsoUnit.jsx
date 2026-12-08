@@ -24,7 +24,9 @@ export default function IsoUnit({ ent, entId, playerId, isCurTurn, isTarget, isH
       {tokenLabel && <span className="token-code iso-token-code" data-side={ent.is_enemy ? 'enemy' : 'ally'}>{tokenLabel}</span>}
       {isCurTurn && <span className="token-turn-marker" title="当前回合"><TokenMark kind="current" /></span>}
       {isTarget && <TokenMark kind="target" className="token-target-corners" />}
-      {lifeState !== 'alive' && <span className="token-life-marker" title={tokenLifeLabel(lifeState)}><TokenMark kind={lifeState} /></span>}
+      {lifeState === 'surrendered' && <span className="token-life-marker truce-mark" title="已投降">降</span>}
+      {lifeState === 'unconscious' && <span className="token-life-marker" title="已击晕"><TokenMark kind="stable" /></span>}
+      {!['alive', 'surrendered', 'unconscious'].includes(lifeState) && <span className="token-life-marker" title={tokenLifeLabel(lifeState)}><TokenMark kind={lifeState} /></span>}
       <div className="micro-hp">
         <div
           className="iso-unit-hp-fill"

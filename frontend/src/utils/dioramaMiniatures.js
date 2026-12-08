@@ -4,7 +4,7 @@ import { dioramaColor } from './dioramaTerrain'
 
 export const FALLEN_STANDEE_ANGLE = THREE.MathUtils.degToRad(82)
 const ACCENTS = { player: '#f5ce74', ally: '#5ce6f7', enemy: '#ff5c66' }
-const STANDEE_FALLEN_STATES = new Set(['dead', 'dying', 'stable'])
+const STANDEE_FALLEN_STATES = new Set(['dead', 'dying', 'stable', 'unconscious'])
 
 export function disposeDioramaObject(group) {
   const resources = new Set()
@@ -64,6 +64,7 @@ export function createDioramaMiniature(unit, document, artwork = {}) {
       Math.cos(angle) * .55, Math.sin(angle) * .55, 0)
     mark.rotation.z = angle + Math.PI / 4
   }
+  const truce = horizontalRing(stationary, 'surrendered-ring', .45, .54, '#ffdfa5', .90, .033)
   const concentration = horizontalRing(stationary, 'concentration-ring', .526, .552, '#a989fa', .68, .069)
   const target = horizontalRing(stationary, 'target-ring', .565, .594, '#ffe8c0', .85, .033)
   for (let i = 0; i < 4; i++) {
@@ -104,7 +105,7 @@ export function createDioramaMiniature(unit, document, artwork = {}) {
       material.needsUpdate = true
     }).catch(() => { /* The sculpted emblem remains visible when an image fails. */ })
   }
-  const entry = { root, pivot, turn, concentration, target, material, hp, hpRatio: unit.hpRatio,
+  const entry = { root, pivot, turn, truce, concentration, target, material, hp, hpRatio: unit.hpRatio,
     dispose() { controller.abort(); disposeDioramaObject(root) } }
   updateDioramaMiniature(entry, unit)
   pivot.rotation.x = entry.tilt
@@ -113,11 +114,12 @@ export function createDioramaMiniature(unit, document, artwork = {}) {
 }
 
 export function updateDioramaMiniature(entry, unit) {
-  const { root, hp, turn, concentration, target } = entry
+  const { root, hp, turn, truce, concentration, target } = entry
   root.position.set(unit.x, unit.surfaceY, unit.y)
   root.userData.lifeState = unit.lifeState
   entry.tilt = STANDEE_FALLEN_STATES.has(unit.lifeState) ? FALLEN_STANDEE_ANGLE : 0
   turn.visible = unit.isCurTurn
+  truce.visible = unit.lifeState === 'surrendered'
   concentration.visible = unit.concentration
   target.visible = unit.isTarget || unit.canHelp
   hp.visible = unit.hpRatio > 0

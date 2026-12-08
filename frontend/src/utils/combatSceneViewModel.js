@@ -13,6 +13,8 @@ import {
 } from './conditionRules'
 
 export const TABLETOP_HEIGHT_PER_FOOT = 0.28 / 5
+export const PROP_SYMBOLS = { brazier: '🔥', chandelier: '🕯️', oil_barrel: '🛢️', barricade: '🪵', alarm_bell: '🔔' }
+export const PROP_STATE_LABELS = { intact: '完好', triggered: '已触发', spilled: '已洒漏', destroyed: '已破坏', disabled: '已禁用' }
 const SOLID_TERRAIN = new Set(['wall', 'blocking', 'blocker', 'opaque', 'total_cover'])
 const COVER_TERRAIN = new Set(['cover', 'half_cover', 'three_quarters_cover'])
 const FALLBACK_CROP = defaultPortrait().crop
@@ -126,6 +128,7 @@ function buildPathGeometry(origin, path, jumpMode, heightAt) {
 export function buildCombatSceneViewModel({
   viewWidth, viewHeight, cam, terrainDetails = {}, walls = new Set(), hazards = new Set(), objectives = new Set(),
   entityPositions = {}, entities = {}, tokenLabels = {}, selectedTarget, prediction, currentTurnCharacterId,
+  interactiveProps = [], selectedPropId,
   threatCells = new Set(), aoeCells = { center: null, ring: new Set() },
   moveMode, helpMode, jumpMode, aoePreview, aoeHover, aoeLockedCenter, playerId, feedback, turnState: currentTurnState,
 } = {}, preview = null) {
@@ -142,10 +145,14 @@ export function buildCombatSceneViewModel({
   })
   const leavesReach = Boolean(origin && preview && !turnState.disengaged && Object.entries(entities).some(([id, entity]) => {
     const position = entityPositions[id]
-    return entity.is_enemy && entity.hp_current > 0 && position
+    return entity.is_enemy && entity.hp_current > 0 && getCombatLifeState(entity) !== 'surrendered' && position
       && Math.max(Math.abs(position.x - origin.x), Math.abs(position.y - origin.y)) <= 1
       && Math.max(Math.abs(position.x - preview.x), Math.abs(position.y - preview.y)) > 1
   }))
+  const propsByCell = new Map(interactiveProps.map(prop => [`${prop.x}_${prop.y}`, {
+    ...prop, symbol: PROP_SYMBOLS[prop.kind], stateLabel: PROP_STATE_LABELS[prop.state],
+    isSelected: prop.id === selectedPropId,
+  }]))
   const unitsByCell = new Map()
   const allUnits = new Map()
   const units = []
@@ -181,29 +188,32 @@ export function buildCombatSceneViewModel({
     for (let x = cam.x0; x < cam.x0 + viewWidth; x++) {
       const key = `${x}_${y}`
       const unit = unitsByCell.get(key)
+      const prop = propsByCell.get(key)
       const detail = terrainDetails[key] || null
       const isWall = walls.has(key), isHazard = hazards.has(key), isObjective = objectives.has(key)
       const terrainKind = readTerrainKind(detail, isWall, isHazard, isObjective)
       const coverCell = coverByKey.get(key)
       const coverPathHint = coverCell && coverTag ? `掩护路径 ${coverCell.terrain || 'cover'}：${coverTag.label}` : ''
       const movement = moveMode && !isWall && !unit ? buildMovementCellState({ ...moveArgs, x, y, terrainDetail: detail }) : null
-      const interactive = !isWall && Boolean(unit || moveMode || aoePreview)
-      const disabledReason = isWall ? joinTitleParts([wallDisabledReason(detail), coverPathHint])
+      const canSelectProp = Boolean(prop && !moveMode && !aoePreview && !helpMode)
+      const interactive = canSelectProp || (!isWall && Boolean(unit || moveMode || aoePreview))
+      const disabledReason = isWall && !canSelectProp ? joinTitleParts([wallDisabledReason(detail), coverPathHint])
         : movement?.disabledReason || (!interactive ? joinTitleParts([emptyCellReason(detail), coverPathHint]) : '')
       const aoeTemplate = aoeCells.template || aoePreview?.template || ''
       const aoeUnitHint = aoePreview && unit && isUnitInAoe(entityPositions[unit.id], aoeCells)
         ? buildAoeUnitHint({ entityId: unit.id, entity: unit.entity, playerId, aoePreview }) : ''
       const targetHint = unit ? buildSelectedAttackHint({ entId: unit.id, selectedTarget, prediction, entity: unit.entity }) : ''
-      const title = unit
+      const normalTitle = unit
         ? withTerrainHint(joinTitleParts([unit.canHelp ? `${unit.waking ? '唤醒' : '协助'} ${unit.name}` : `选择 ${unit.name}`,
           !unit.canHelp && targetHint, aoeUnitHint]), detail)
         : aoePreview && !isWall ? withTerrainHint(buildAoeCellTitle({ template: aoeTemplate, locked: aoeLockedCenter === key, x, y, impact: aoeImpact }), detail)
           : moveMode && !isWall ? movement?.title || withTerrainHint(`移动到 ${x}, ${y}`, detail) : ''
+      const title = joinTitleParts([normalTitle, prop && `${prop.label} · ${prop.stateLabel}`])
       const ariaLabel = unit ? [title, unit.tokenLabel && `棋子 ${unit.tokenLabel}`, unit.isCurTurn && '当前回合',
         unit.isTarget && '选中目标'].filter(Boolean).join('，') : title
       const isAoeCenter = aoeCells.center === key
       cells.push({
-        key, x, y, unit, detail, terrainKind, isWall, isHazard, isObjective, ...terrainElevation(detail, terrainKind),
+        key, x, y, unit, prop, detail, terrainKind, isWall, isHazard, isObjective, ...terrainElevation(detail, terrainKind),
         isReachable: Boolean(movement && !disabledReason), isRoute: route.has(key), isDestination: preview?.x === x && preview?.y === y,
         isThreat: threatCells.has(key) && !isWall && unit?.side !== 'enemy', coverPathHint, isAoeCenter,
         isAoeRing: !isAoeCenter && aoeCells.ring.has(key) && !isWall, aoeTemplate, interactive, disabledReason, title, ariaLabel,
@@ -215,7 +225,7 @@ export function buildCombatSceneViewModel({
   const sightline = source && target && source !== target && (prediction?.cover_detail || prediction?.coverDetail)
     ? { start: source, end: target } : null
   return {
-    cam, viewWidth, viewHeight, cells, units, preview, previewState, risk, leavesReach, remaining: movementRemaining(turnState),
+    cam, viewWidth, viewHeight, cells, units, props: cells.flatMap(cell => cell.prop ? [cell.prop] : []), preview, previewState, risk, leavesReach, remaining: movementRemaining(turnState),
     routeGeometry: buildPathGeometry(origin, previewState?.path || [], jumpMode, heightAt),
     sightline, volume: deriveVolume(aoeCells, aoePreview, aim, entityPositions[playerId] || origin),
   }

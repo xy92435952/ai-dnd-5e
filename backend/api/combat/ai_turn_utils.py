@@ -321,6 +321,9 @@ async def resolve_ai_end_of_turn(db, **kwargs):
     from services.combat_ai_budget_service import finish_ai_action
     if finish_ai_action(kwargs.get('combat'), actor):
         return []
+    if kwargs.get('is_enemy') and actor:
+        from services.combat_prop_service import consume_alarm_distraction
+        consume_alarm_distraction(kwargs['session'], actor)
     sources = await load_spell_sources(db, kwargs['session'], actor, kwargs.get('enemies', []))
     logs = tick_ai_actor_conditions(**kwargs, spell_sources=sources)
     from services.combat_control_rules_service import end_control_concentration_after_saves

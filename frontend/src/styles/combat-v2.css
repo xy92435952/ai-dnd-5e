@@ -83,6 +83,71 @@
   display: none;
 }
 
+.battlefield-prop-mark {
+  position: absolute;
+  inset: auto 3px 3px;
+  z-index: 2;
+  display: grid;
+  place-content: center;
+  line-height: 1;
+  border-radius: 4px;
+  color: #ffe1a6;
+  background: rgba(30, 22, 18, .88);
+  pointer-events: none;
+}
+
+.battlefield-prop-mark small {
+  font-size: 9px;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.battlefield-prop-mark[data-selected="true"] { outline: 2px solid #edc985; }
+.battlefield-prop-mark:not([data-prop-state="intact"]) { opacity: .76; }
+.iso-unit .truce-mark { color: #ffe3b4; background: #674a23; }
+
+.tactical-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.tactical-action-row button,
+.tactical-action-heading button,
+.combat-prop-panel select {
+  min-height: 30px;
+  border: 1px solid #83704d;
+  border-radius: 6px;
+  padding: 3px 7px;
+  background: #201b21;
+  color: #f4ddab;
+  font-size: 12px;
+}
+
+.tactical-action-row button[aria-pressed="true"] {
+  color: #ffe2a1;
+  border-color: #edc985;
+  background: #493023;
+}
+
+.tactical-action-row button:disabled { opacity: .54; }
+.combat-tactical-shortcuts { justify-content: flex-end; }
+.tactical-action-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.combat-prop-panel { display: grid; gap: 7px; }
+.combat-prop-panel select { max-width: 100%; width: max-content; }
+.combat-parley-controls { margin-block: 5px; }
+.combat-parley-controls summary { cursor: pointer; color: #f4ddab; font-size: 12px; padding-block: 3px; }
+.combat-parley-controls [role="status"] { display: grid; gap: 3px; margin-block-start: 4px; }
+.combat-parley-controls small { line-height: 1.35; }
+
+@media (max-width: 760px) {
+  .tactical-action-row button, .tactical-action-heading button, .combat-prop-panel select { min-height: 36px; }
+  .combat-tactical-shortcuts { justify-content: flex-start; }
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════
    桌面端 (>= 960px)：严格锁定 100dvh 零纵向滚动全屏浮岛布局
    注意：绝不在 .combat-hud 上使用 transform 或 backdrop-filter，

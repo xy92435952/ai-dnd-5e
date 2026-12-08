@@ -58,7 +58,8 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
         })
     companions_alive = [c for c in party_alive if str(c["id"]) != str(session.player_character_id) and c['hp_current'] > 0]
 
-    enemies_alive = [x for x in enemies if x.get("hp_current", 0) > 0 and not is_banished(x)]
+    from services.world_entity_reconciliation import enemy_is_combatant
+    enemies_alive = [x for x in enemies if enemy_is_combatant(x) and not is_banished(x)]
 
     all_characters = []
     all_characters.extend(party_alive)

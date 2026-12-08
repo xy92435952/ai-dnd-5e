@@ -797,6 +797,7 @@ function hasThrownProperty(weapon = {}) {
 export function getCombatLifeState(ent) {
   if (!ent) return 'alive'
   if (ent.life_state) return ent.life_state
+  if (ent.surrendered) return 'surrendered'
   const hp = ent.hp_current ?? 0
   const saves = ent.death_saves || {}
   if (hp > 0) return 'alive'
@@ -827,7 +828,7 @@ export function buildThreatCells({ showThreat, entityPositions = {}, entities = 
 
   for (const [id, pos] of Object.entries(entityPositions)) {
     const ent = entities[id]
-    if (!ent || !ent.is_enemy || (ent.hp_current ?? 0) <= 0) continue
+    if (!ent || !ent.is_enemy || (ent.hp_current ?? 0) <= 0 || getCombatLifeState(ent) === 'surrendered') continue
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
         if (dx === 0 && dy === 0) continue
@@ -1255,6 +1256,7 @@ export function buildGridTerrainSets(gridData = {}) {
     } else if (terrain === 'objective') {
       objectives.add(key)
     }
+    if (value?.prop_fire && terrain !== 'hazard') hazards.add(key)
     if (terrain || (/^\d+_\d+$/.test(key) && GRID_HEIGHT_FIELDS.some(field => value?.[field] != null))) {
       terrainDetails[key] = buildGridTerrainDetail(key, value, terrain)
     }

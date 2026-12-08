@@ -245,6 +245,7 @@ def build_game_state_payload(
         # outcomes available so static NPC text cannot silently revive a foe.
         fields = ('id', 'name', 'hp_current', 'hp_max', 'conditions', 'dead')
         state['previous_encounter'] = {
+            **((session.game_state or {}).get('previous_encounter') or {}),
             'enemies': [{**{key: value for key, value in enemy.model_dump().items() if key in fields},
                          'dead': enemy_life_state(enemy.model_dump()) == 'dead',
                          'life_state': enemy_life_state(enemy.model_dump())}

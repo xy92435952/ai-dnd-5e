@@ -127,6 +127,8 @@ async def resolve_opportunity_attacks(
                 if await consume_distracting(db, session=session, combat=combat, target_id=moving_char.id, attacker_id=enemy["id"], enemies=enemies):
                     advantage = True
                 attacker_derived = enemy_action_derived(enemy, enemy_action)
+                from services.combat_prop_service import consume_alarm_distraction
+                alarm_distraction = consume_alarm_distraction(session, enemy)
                 result = svc.resolve_melee_attack(
                     combat=combat,
                     attacker_derived=attacker_derived,
@@ -134,13 +136,15 @@ async def resolve_opportunity_attacks(
                     fear_visible=await fear_in_sight(db, enemy, combat=combat, session=session, positions=positions),
                     target_derived=get_effective_derived(moving_char),
                     advantage=advantage,
-                    disadvantage=bool(protection),
+                    disadvantage=bool(protection) or alarm_distraction,
                     attacker_conditions=list(enemy.get("conditions", [])),
                     target_conditions=moving_conditions,
                     distance=old_distance,
                 )
                 from services.combat_movement_protection_service import attach_protection
                 attach_protection(result.attack_roll, protection)
+                if alarm_distraction:
+                    result.attack_roll.setdefault('disadvantage_sources', []).append('alarm bell')
                 extra_damage_notes: list[str] = []
                 components = ()
                 absorb = None

@@ -16,7 +16,7 @@ async def check_and_cleanup_combat_outcome(
     enemies: list[dict[str, Any]],
     check_combat_over: Callable[[list[dict[str, Any]], int], tuple[bool, str | None]],
 ) -> tuple[bool, str | None]:
-    from services.world_entity_reconciliation import sync_npc_combat_state
+    from services.world_entity_reconciliation import record_subdued_encounter, sync_npc_combat_state
     from services.encounter_objectives import automatic_objective, settle_objective
     from services.long_casting_clock_service import finish_combat_clock
     sync_npc_combat_state(session, enemies)
@@ -71,6 +71,8 @@ async def check_and_cleanup_combat_outcome(
         from services.combat_absorb_elements_service import clear_combat_absorb_elements
         await clear_combat_absorb_elements(db, session)
         remember_weapon_reaction_exit(session, combat, outcome)
+        if outcome == 'victory':
+            record_subdued_encounter(session, combat, (session.game_state or {}).get('enemies', enemies))
         await finish_combat_clock(db, session, combat)
         try:
             result = await db.execute(select(CombatState).where(CombatState.session_id == session_id))

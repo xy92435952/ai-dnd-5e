@@ -7,6 +7,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from models import GameLog
 from services.dnd_rules import get_temporary_hp, get_incapacitating_reasons
 from services.dnd_character_rules import set_temporary_hp
+from services.world_entity_reconciliation import enemy_life_state
 
 
 def enemy_target_state(enemy):
@@ -15,10 +16,10 @@ def enemy_target_state(enemy):
         'conditions': deepcopy(enemy.get('conditions') or []),
         'condition_durations': deepcopy(enemy.get('condition_durations') or {}),
         'temporary_hp': get_temporary_hp(enemy), 'concentration': enemy.get('concentration'),
-        'life_state': 'dead' if int(enemy.get('hp_current', 0) or 0) <= 0 else 'alive', 'is_enemy': True}
+        'life_state': enemy_life_state(enemy), 'is_enemy': True, 'surrendered': enemy.get('surrendered') is True}
 
 
-def apply_enemy_hit_points(enemy, damage):
+def apply_enemy_hit_points(enemy, damage, *, non_lethal=False):
     """Consume the same temp-HP pool as characters; resistance has already applied."""
     from services.combat_core_spell_service import wake_magical_sleep
     damage = max(0, int(damage or 0))
@@ -29,8 +30,12 @@ def apply_enemy_hit_points(enemy, damage):
         set_temporary_hp(enemy, temporary - absorbed, source=(enemy.get('class_resources') or {}).get('temporary_hp_source'))
     wake_magical_sleep(enemy, damage)
     enemy['hp_current'] = max(0, before - (damage - absorbed))
-    if enemy['hp_current'] <= 0:
-        enemy['dead'] = True
+    if enemy['hp_current'] == 0 and damage > absorbed:
+        if non_lethal and before > 0:
+            enemy.update(dead=False, life_state='unconscious', surrendered=False)
+            enemy['conditions'] = list(dict.fromkeys([*(enemy.get('conditions') or []), 'unconscious', 'prone']))
+        elif not non_lethal:
+            enemy.update(dead=True, life_state='dead', surrendered=False)
     return {'damage': damage, 'hp_before': before, 'hp_after': enemy['hp_current'],
         'temporary_hp_before': temporary, 'temporary_hp_after': temporary - absorbed,
         'damage_to_temporary_hp': absorbed, 'damage_to_hp': damage - absorbed}
@@ -38,7 +43,7 @@ def apply_enemy_hit_points(enemy, damage):
 
 async def apply_enemy_injury(db, *, enemy, damage, session=None, session_id=None, enemies=None,
         combat=None, injury=None, defer_concentration=False, roll_damage_save_for_injury=False,
-        control_damage_checkpoint=None):
+        control_damage_checkpoint=None, non_lethal=False):
     """Settle an injury once inside the caller's transaction; never commit here.
 
     Sync environmental/retaliation calculators can pass their HP receipt in
@@ -56,7 +61,7 @@ async def apply_enemy_injury(db, *, enemy, damage, session=None, session_id=None
         enemies = [enemy if str(item.get('id')) == str(enemy['id']) else item
             for item in (session.game_state or {}).get('enemies') or []]
     resolve_damage_save = injury is None or roll_damage_save_for_injury
-    injury = deepcopy(injury) if injury is not None else apply_enemy_hit_points(enemy, damage)
+    injury = deepcopy(injury) if injury is not None else apply_enemy_hit_points(enemy, damage, non_lethal=non_lethal)
     damage = injury['damage']
     identity = str(session_id or getattr(session, 'id', '') or '')
     spell = enemy.get('concentration')
@@ -66,7 +71,7 @@ async def apply_enemy_injury(db, *, enemy, damage, session=None, session_id=None
         reasons = get_incapacitating_reasons(enemy)
         if enemy.get('hp_current', 0) <= 0 or reasons:
             check = {'type': 'concentration', 'broke': True, 'automatic': True,
-                'reason': 'dead' if enemy.get('hp_current', 0) <= 0 else 'incapacitated',
+                'reason': 'dead' if enemy_life_state(enemy) == 'dead' else 'incapacitated',
                 'reasons': reasons, 'spell_name': spell}
         elif damage > 0:
             rolled = check_concentration(enemy, damage)

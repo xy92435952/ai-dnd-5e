@@ -183,6 +183,33 @@ describe('DioramaBattlefield', () => {
     expect(cancelFrame).toHaveBeenCalledExactlyOnceWith(33)
   })
 
+  it('builds all five props, replaces a broken prop and releases scene resources', () => {
+    const { engine } = engineHarness()
+    const kinds = ['brazier', 'chandelier', 'oil_barrel', 'barricade', 'alarm_bell']
+    const interactiveProps = kinds.map((kind, x) => ({ id: kind, kind, label: kind, x, y: 0,
+      z_ft: kind === 'chandelier' ? 15 : 0, state: 'intact' }))
+    const model = overrides => buildCombatSceneViewModel({ ...props, interactiveProps, ...overrides })
+    engine.setModel(model({ entities: { ...props.entities, foe: { ...props.entities.foe, life_state: 'surrendered' } } }))
+    for (const kind of kinds) {
+      expect(engine.scene.getObjectByName(`interactive-prop-${kind}`).userData.state).toBe('intact')
+    }
+    const trucePiece = engine.scene.children.find(node => node.name === 'miniatures').children
+      .find(node => node.userData.unitId === 'foe')
+    expect(trucePiece.getObjectByName('surrendered-ring').visible).toBe(true)
+    expect(trucePiece.getObjectByName('miniature-pivot').rotation.x).toBeCloseTo(0)
+    const bowl = engine.scene.getObjectByName('brazier-bowl')
+    const geometry = vi.spyOn(bowl.geometry, 'dispose'), material = vi.spyOn(bowl.material, 'dispose')
+    engine.setModel(model({ interactiveProps: interactiveProps.map(prop =>
+      prop.kind === 'brazier' ? { ...prop, state: 'destroyed' } : prop) }))
+    expect(geometry).toHaveBeenCalledOnce()
+    expect(material).toHaveBeenCalledOnce()
+    const debris = engine.scene.getObjectByName('prop-debris')
+    const disposeDebris = vi.spyOn(debris.geometry, 'dispose')
+    expect(engine.scene.getObjectByName('interactive-prop-brazier').getObjectByName('brazier-flame')).toBeUndefined()
+    engine.dispose()
+    expect(disposeDebris).toHaveBeenCalledOnce()
+  })
+
   it('disposes a private or builtin portrait that resolves after its miniature was removed', async () => {
     const { engine, artwork } = engineHarness()
     let complete

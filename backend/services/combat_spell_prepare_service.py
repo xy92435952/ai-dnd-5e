@@ -287,7 +287,7 @@ async def prepare_spell_roll(
     from services.combat_fire_bolt_object_spell_service import is_object_target
     object_plan = None
     plant_plan = None
-    if spell.get('name_en') == 'Fire Bolt' and len(raw_ids) == 1 and is_object_target(session, raw_ids[0]):
+    if spell.get('name_en') == 'Fire Bolt' and len(raw_ids) == 1 and is_object_target(session, raw_ids[0], combat_obj):
         from services.combat_object_service import prepare_fire_bolt_object
         object_plan = prepare_fire_bolt_object(session, combat_obj, caster, raw_ids[0])
     if new_toll or (is_single_spell(spell) and not object_plan):
@@ -506,7 +506,7 @@ async def roll_spell_attack(db, *, combat_obj, session, caster, caster_id, spell
         from services.combat_turn_state_service import get_turn_state
     ability_context = ability_context or build_spell_ability_context(get_effective_derived(caster))
     from services.combat_fire_bolt_object_spell_service import is_object_target
-    object_attack = spell.get('name_en') == 'Fire Bolt' and is_object_target(session, target_id)
+    object_attack = spell.get('name_en') == 'Fire Bolt' and is_object_target(session, target_id, combat_obj)
     if object_attack:
         from services.combat_object_service import object_target
         target = object_target(session, combat_obj, caster, target_id)

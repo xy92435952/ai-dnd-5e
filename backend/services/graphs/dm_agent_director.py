@@ -92,7 +92,7 @@ def build_turn_brief(state: dict) -> dict:
     brief['encounter_recorded'] = bool(encounter or _object(gs.get('previous_encounter')))
     if encounter and not gs.get('combat_active'):
         brief['last_encounter_result'] = {
-            key: encounter.get(key) for key in ('combat_id', 'title', 'status', 'reason', 'summary', 'reward_ids')
+            key: encounter.get(key) for key in ('combat_id', 'title', 'status', 'reason', 'summary', 'reward_ids', 'captive_names', 'surrendered_names')
         }
     # These are recorded resources, not a second spell/feature eligibility engine.
     # In particular, known spells are not automatically prepared or affordable.

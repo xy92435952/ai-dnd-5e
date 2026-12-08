@@ -24,6 +24,11 @@ export default function CombatStage({
   hazards,
   objectives,
   terrainDetails,
+  interactiveProps,
+  selectedPropId,
+  onSelectProp,
+  propPanel,
+  parleyControls,
   tacticalContext,
   entityPositions,
   entities,
@@ -162,6 +167,9 @@ export default function CombatStage({
       </label>}
       <IsoBattlefield
         feedback={feedback}
+        interactiveProps={interactiveProps}
+        selectedPropId={selectedPropId}
+        onSelectProp={onSelectProp}
         renderer={renderDiorama ? DioramaBattlefield : undefined}
         rendererProps={renderDiorama ? {
           theme, resetViewKey, webGlTier, rendererFactory: dioramaRendererFactory, artwork: dioramaArtwork, onUnavailable: onWebGlFailure,
@@ -216,14 +224,15 @@ export default function CombatStage({
         prediction={prediction}
       />
 
-      {!moveMode && <TargetCard
+      {!moveMode && (propPanel || <TargetCard
         entity={selectedTargetEntity}
         tokenLabel={tokenLabels[selectedTarget]}
         prediction={prediction}
         canInspect={canInspectTarget}
         inspectBusy={inspectBusy}
         onInspect={onInspectTarget}
-      />}
+        tacticalActions={parleyControls}
+      />)}
 
       {floats.map(f => (
         <span

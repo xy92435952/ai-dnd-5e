@@ -28,5 +28,5 @@ export function buildCombatTokenLabels(entities = {}) {
 }
 
 export function tokenLifeLabel(lifeState) {
-  return ({ dying: '濒死', stable: '稳定', dead: '已倒下' })[lifeState] || ''
+  return ({ dying: '濒死', stable: '稳定', dead: '已倒下', unconscious: '已击晕', surrendered: '已投降' })[lifeState] || ''
 }

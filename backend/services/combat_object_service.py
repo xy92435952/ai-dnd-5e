@@ -149,6 +149,21 @@ def object_target(session, combat, caster, object_id, *, validate_range=True):
     from services.combat_banishment_service import is_banished
     from services.combat_spell_target_service import validate_spell_range
     identity = str(object_id)
+    from services.combat_prop_service import prop_by_id
+    prop = prop_by_id(getattr(combat, 'grid_data', None), identity)
+    if prop and prop['kind'] == 'oil_barrel':
+        point = {'x': prop['x'], 'y': prop['y'], 'z': prop['z_ft']}
+        caster_id = str(read(caster, 'id'))
+        origin = _point((combat.entity_positions or {}).get(caster_id))
+        from services.combat_grid_service import chebyshev_distance, distance_with_elevation
+        if not origin or is_banished(caster) or sight_blocked(combat.grid_data or {}, origin, point):
+            raise HTTPException(400, '这个物件不在施法者可触及的战场上。')
+        if prop['state'] not in {'intact', 'spilled'}:
+            raise HTTPException(400, '这个油桶已经引爆。')
+        if validate_range and distance_with_elevation(chebyshev_distance(origin, point), origin, point) * 5 > 120:
+            raise HTTPException(400, '物件超出火焰箭的 120 尺射程。')
+        return {'target_kind': 'object', 'id': identity, 'name': prop['label'], 'ac': prop['ac'],
+            'hp_current': prop['hp_current'], 'hp_max': prop['hp_max'], 'position': point, 'interactive_prop': True}
     entity, point = _bound_object(session, combat, identity)
     caster_id = str(read(caster, 'id'))
     origin = _point((combat.entity_positions or {}).get(caster_id))

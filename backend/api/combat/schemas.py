@@ -6,6 +6,22 @@ api.combat.schemas — 战斗端点的 Pydantic 请求体 schemas。
 from typing import Optional, Literal
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictBool, model_validator
 from schemas.combat_commands import CombatTurnCommand
+from schemas.battlefield import PropDirection, PropInteraction
+
+
+class CombatPropRequest(CombatTurnCommand):
+    entity_id: str = Field(min_length=1, max_length=128)
+    prop_id: str = Field(min_length=1, max_length=80)
+    interaction: PropInteraction
+    direction: PropDirection | None = None
+    is_ranged: StrictBool = False
+
+
+class CombatParleyRequest(CombatTurnCommand):
+    entity_id: str = Field(min_length=1, max_length=128)
+    approach: Literal['intimidate', 'persuade']
+    target_id: str | None = Field(default=None, min_length=1, max_length=128)
+    argument: str = Field(default='', max_length=240)
 from schemas.narrative_cantrip import BattleDisguiseCast, IllusionPlacement
 from schemas.physical_damage import TouchPosition
 
@@ -60,6 +76,7 @@ class CombatActionRequest(BaseModel):
     is_ranged:   bool = False
     expected_turn_token: Optional[str] = None
     is_offhand:  bool = False   # 副手攻击（附赠行动，需先完成主手攻击）
+    non_lethal: StrictBool = Field(default=False, exclude_if=lambda value: not value)
 
 
 class DeathSaveRequest(BaseModel):
@@ -331,6 +348,8 @@ class AttackRollRequest(BaseModel):
     entity_id:   str
     target_id:   str
     action_type: str = "melee"       # "melee" | "ranged"
+    is_ranged: StrictBool = Field(default=False, exclude_if=lambda value: not value)
+    non_lethal: StrictBool = Field(default=False, exclude_if=lambda value: not value)
     is_offhand:  bool = False
     use_war_magic: bool = False
     maneuver: Optional[Literal['precision', 'lunging']] = None
@@ -352,6 +371,7 @@ class AttackRollRequest(BaseModel):
 
 class DamageRollRequest(BaseModel):
     pending_attack_id: str
+    non_lethal: StrictBool = False
     damage_values: Optional[list[int]] = None  # Legacy field: any supplied value is rejected.
 
     @model_validator(mode="after")

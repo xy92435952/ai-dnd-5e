@@ -50,7 +50,8 @@ async def resolve_attack_target(
             )
 
     if allow_auto_enemy:
-        alive = [enemy for enemy in enemies if enemy.get("hp_current", 0) > 0 and not is_banished(enemy)]
+        from services.world_entity_reconciliation import enemy_is_combatant
+        alive = [enemy for enemy in enemies if enemy_is_combatant(enemy) and not is_banished(enemy)]
         if alive:
             enemy = alive[0]
             return AttackTarget(

@@ -88,7 +88,7 @@ export default function DioramaBattlefield({
     const result = engineRef.current?.pick(event.clientX, event.clientY)
     const unit = result?.unitId ? scene.units.find(item => item.id === result.unitId) : null
     const key = unit ? `${unit.x}_${unit.y}` : result?.gridKey
-    return { cell: scene.cells.find(item => item.key === key), unit }
+    return { cell: scene.cells.find(item => item.key === key), unit, propHit: Boolean(result?.propId) }
   }
 
   function clearHover() {
@@ -127,11 +127,8 @@ export default function DioramaBattlefield({
 
   function handleClick(event) {
     if (suppressClick.current) return
-    const { cell, unit } = hit(event)
-    if (cell) {
-      if (unit) onActivate?.(cell, unit)
-      else onActivate?.(cell)
-    }
+    const { cell, unit, propHit } = hit(event)
+    if (cell) onActivate?.(cell, unit || undefined, propHit)
   }
 
   return (

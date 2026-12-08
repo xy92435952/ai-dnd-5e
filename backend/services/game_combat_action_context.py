@@ -8,9 +8,14 @@ def build_combat_parser_state(
     *,
     characters: list[Any],
     enemies: list[dict[str, Any]],
+    grid_data=None,
 ) -> dict[str, list[dict[str, Any]]]:
     """Build the compact battlefield state consumed by the combat action parser."""
+    from services.combat_banishment_service import is_banished
+    from services.combat_prop_service import public_combat_props
+    from services.world_entity_reconciliation import enemy_is_combatant
     return {
+        "interactive_props": public_combat_props(grid_data),
         "characters": [
             {
                 "id": character.id,
@@ -30,7 +35,7 @@ def build_combat_parser_state(
                 "hp_max": enemy.get("hp_max", 0),
             }
             for enemy in enemies
-            if enemy.get("hp_current", 0) > 0
+            if enemy_is_combatant(enemy) and not is_banished(enemy)
         ],
     }
 
@@ -50,11 +55,11 @@ def resolve_combat_end_state(
     session: Session,
     enemies: list[dict[str, Any]],
 ) -> tuple[bool, str | None]:
-    alive_enemies = [enemy for enemy in enemies if enemy.get("hp_current", 0) > 0]
-    if alive_enemies:
-        return False, None
-    session.combat_active = False
-    return True, "victory"
+    from services.combat_damage_service import check_combat_over
+    over, outcome = check_combat_over(enemies, 1)
+    if over:
+        session.combat_active = False
+    return over, outcome
 
 
 def build_combat_update(combat_state: CombatState) -> dict[str, Any]:

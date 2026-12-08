@@ -43,6 +43,19 @@ it('restores a weapon dice choice as a wait without submitting damage again', as
 })
 
 describe('authoritative combat attacks', () => {
+  it.each([false, true])('sends the non-lethal intent only for melee (ranged: %s)', async isRanged => {
+    const { result } = setup({ nonLethal: true, isRanged })
+    await run(result)
+    const intent = attackRoll.mock.lastCall[1]
+    if (isRanged) {
+      expect(intent).not.toHaveProperty('non_lethal')
+      expect(damageRoll.mock.lastCall).toEqual(['session', 'hit-1'])
+    } else {
+      expect(intent.non_lethal).toBe(true)
+      expect(damageRoll.mock.lastCall).toEqual(['session', 'hit-1', { non_lethal: true }])
+    }
+  })
+
   it.each([false, true])('keeps paid damage recoverable for a return, including another controller (%s)', async privatePrompt => {
     const prompt = privatePrompt ? null : { reactor_character_id: 'ward', trigger: 'failed_saving_throw', pending_reaction_id: 'return-child' }
     damageRoll.mockResolvedValueOnce({ ...damage, return_attack: true, reaction_prompt: prompt,

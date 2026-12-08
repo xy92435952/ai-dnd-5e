@@ -45,6 +45,8 @@ async def combat_action(session_id: str, req: CombatActionRequest,
         if req.is_ranged or is_offhand:
             raise HTTPException(400, '唤醒需要一个动作接触目标。')
     basic = not is_offhand and basic_action_text(req.action_text)
+    if req.non_lethal and (req.is_ranged or basic):
+        raise HTTPException(400, '只有近战攻击可以宣告非致命击倒')
     basic_key = f'basic:{req.request_id}' if basic and req.request_id else None
     if basic_key:
         replay = await replay_for_current_operator(db, session, user_id, basic_key, req.model_dump())
@@ -62,11 +64,12 @@ async def combat_action(session_id: str, req: CombatActionRequest,
         if not req.request_id or not req.combat_id or not req.expected_turn_token:
             raise HTTPException(422, "攻击需要请求 ID、战斗 ID 和回合令牌，请刷新战斗页面")
         from services.combat_banishment_service import is_banished
+        from services.world_entity_reconciliation import enemy_is_combatant
         target_id = req.target_id
         if target_id is None:
             target_id = (record.response or {}).get("dice_result", {}).get("target_id") if record else next((
                 enemy.get("id") for enemy in (session.game_state or {}).get("enemies", [])
-                if int(enemy.get("hp_current", 0)) > 0 and not is_banished(enemy)), None)
+                if enemy_is_combatant(enemy) and not is_banished(enemy)), None)
         if not target_id:
             raise HTTPException(400, "没有可攻击的目标")
         completed = record and ((not (record.response or {}).get("hit") and not (record.response or {}).get('pending_maneuver') and not (record.response or {}).get('awaiting_attack')) or combat_receipt(
@@ -75,7 +78,7 @@ async def combat_action(session_id: str, req: CombatActionRequest,
             attack = await attack_roll(session_id, AttackRollRequest(
                 request_id=command_id, combat_id=req.combat_id, expected_turn_token=req.expected_turn_token,
                 entity_id=actor_id, target_id=target_id, action_type="ranged" if req.is_ranged else "melee",
-                is_offhand=is_offhand, weapon_name=req.weapon_name,
+                is_offhand=is_offhand, weapon_name=req.weapon_name, non_lethal=req.non_lethal,
             ), db, user_id)
             waiting = bool(attack.get('pending_maneuver') or attack.get('pending_save') or attack.get('awaiting_attack'))
             damage = await damage_roll(session_id, DamageRollRequest(pending_attack_id=attack["pending_attack_id"]), db, user_id) if attack["hit"] and not waiting else {}
@@ -94,7 +97,7 @@ async def combat_action(session_id: str, req: CombatActionRequest,
                         "attack_result", "damage", "total_damage", "damage_roll", "damage_type", "crit_extra",
                         "sneak_attack", "sneak_attack_damage", "extra_damage_notes", "weapon_resource",
                         "defender_interception", "concentration_check", "combat_over", "outcome",
-                        "reaction_effect", "reaction_prompt", "pending_attack_id", "pending_damage",
+                        "reaction_effect", "reaction_prompt", "pending_attack_id", "pending_damage", "encounter_result",
                         "pending_save", "pending_defense", "pending_counterspell",
                     ) if key in response}), db=db)
             except Exception:

@@ -83,6 +83,8 @@ async def _execute_attack_roll(session_id, req, db, user_id, *, continuation=Non
 
         response = replay_combat_response(record, payload)
         return await refresh_active_hit_replay(db, session, record, response)
+    if req.non_lethal and (req.action_type != 'melee' or req.is_ranged):
+        raise HTTPException(400, '只有近战攻击可以宣告非致命击倒')
     from services.combat_boss_command_service import assert_no_pending_boss_window
     assert_no_pending_boss_window(session)
     if not session.combat_active:
@@ -149,6 +151,8 @@ async def _execute_attack_roll(session_id, req, db, user_id, *, continuation=Non
             return await save_waiting_attack(db, session, combat, player, req, payload, cancelled=exc.detail)
         raise HTTPException(exc.status_code, exc.detail) from exc
     prepared.pending_attack.update(combat_id=str(combat.id), turn_token=req.expected_turn_token)
+    if req.non_lethal:
+        prepared.pending_attack['non_lethal'] = True
     from services.combat_precision_attack_service import offer_precision_attack
     maneuver_prompt = offer_precision_attack(player, combat, prepared.pending_attack,
         origin={'key': receipt_key, 'payload': payload})
@@ -367,6 +371,8 @@ async def _execute_damage_roll(session_id, req, db, user_id):
         await assert_can_act(session, user_id, record.actor_character_id, db,
                              require_current_turn=False, allow_incapacitated=True)
         response = replay_combat_response(record, payload)
+        if req.non_lethal and not response.get('non_lethal') and not response.get('pending_damage'):
+            raise HTTPException(409, '本次伤害已绑定原攻击意图')
         await require_waiting_ally_replay(db, session, receipt_key, response)
         await require_waiting_replay(db, session, receipt_key, response)
         await require_sweep_replay(db, session, receipt_key, response)
@@ -407,6 +413,13 @@ async def _execute_damage_roll(session_id, req, db, user_id):
     if pending.get("combat_id") and pending["combat_id"] != str(combat.id):
         raise HTTPException(409, "待结算攻击不属于当前战斗")
     _assert_expected_turn_token(combat, pending.get("turn_token"), detail_prefix="Damage roll")
+    if req.non_lethal:
+        if pending.get('is_ranged') or pending.get('is_martial_arts'):
+            raise HTTPException(400, '只有近战攻击可以宣告非致命击倒')
+        pending['non_lethal'] = True
+        ts = _get_ts(combat, attacker_entity_id)
+        ts['pending_attack'] = pending
+        _save_ts(combat, attacker_entity_id, ts)
 
     player = await db.get(Character, attacker_entity_id)
     if not player:
@@ -490,6 +503,7 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
         attacker_id=str(attacker_entity_id),
         attacker_is_enemy=False,
         is_melee=not bool(pending.get("is_ranged")), combat=combat,
+        non_lethal=bool(pending.get("non_lethal")),
         concentration_continuation={'source': 'active_attack', 'owner_id': str(player.id),
             'pending_attack_id': pending['pending_attack_id'], 'damage_source_id': str(player.id)},
         control_damage_checkpoint=control_checkpoint,
@@ -566,6 +580,8 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
     ts["last_attack_is_crit"] = bool(damage_resolution.is_crit)
     _save_ts(combat, attacker_entity_id, ts)
 
+    if pending.get('non_lethal') and (target_state or {}).get('life_state') in {'unconscious', 'stable'}:
+        narration += f" {damage_resolution.target_name} 被非致命击倒。"
     # ── GameLog ──
     attack_log_result = {
         **damage_resolution.attack_roll_result,
@@ -696,6 +712,10 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
         response = await begin_attack_return(db, session=session, combat=combat,
             player=player, pending=pending, response=response)
         combat_over, outcome = response['combat_over'], response['outcome']
+    if combat_over and (session.game_state or {}).get('last_encounter_result'):
+        response['encounter_result'] = session.game_state['last_encounter_result']
+    if pending.get('non_lethal'):
+        response['non_lethal'] = True
     remember_combat_response(session, key=receipt_key, combat_id=str(combat.id), actor_id=attacker_entity_id,
                              payload=payload, response=response)
     if ready_shield_waiting:
@@ -720,8 +740,9 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
         CombatUpdate(
             actor_id=str(attacker_entity_id),
             actor_name=player_name,
-            narration=narration,
+            narration=response['narration'],
             action="attack",
+            encounter_result=response.get('encounter_result'),
             target_id=damage_resolution.target_id,
             target_name=damage_resolution.target_name,
             target_new_hp=target_new_hp,

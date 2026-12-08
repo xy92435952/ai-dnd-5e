@@ -211,6 +211,23 @@ def execute_parsed_combat_actions(
     )
 
 
+async def execute_tactical_intent(session_id, action, envelope, db, user_id):
+    """Forward a locally recognized intent through the same guarded UI command."""
+    from fastapi import HTTPException
+    from api.combat.schemas import CombatParleyRequest, CombatPropRequest
+    from api.combat.tactical_actions import combat_parley, prop_interact
+
+    if action['type'] == 'parley':
+        req = CombatParleyRequest(**envelope, approach=action['approach'],
+            target_id=action.get('target_id'), argument=action.get('argument', ''))
+        return await combat_parley(session_id, req, db, user_id)
+    if not action.get('prop_id'):
+        raise HTTPException(404, '战场上没有与声明匹配的环境物件。')
+    req = CombatPropRequest(**envelope, prop_id=action['prop_id'], interaction=action['interaction'],
+        direction=action.get('direction'), is_ranged=action.get('is_ranged', False))
+    return await prop_interact(session_id, req, db, user_id)
+
+
 def choose_narration_action_type(
     *,
     executed_action_types: list[str],

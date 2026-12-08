@@ -518,6 +518,8 @@ def get_incapacitating_reasons(character: dict | object | None) -> list[str]:
     conditions = _condition_list(character)
 
     reasons: list[str] = []
+    if isinstance(character, dict) and character.get('surrendered') is True:
+        reasons.append('surrendered')
     life_state = get_life_state(character)
     if life_state != "alive":
         reasons.append(life_state)
@@ -598,7 +600,7 @@ def _set_death_saves(character: object, death_saves: dict) -> None:
     character.death_saves = death_saves
 
 
-def apply_character_damage(character: object, damage: int, *, is_critical: bool = False) -> dict:
+def apply_character_damage(character: object, damage: int, *, is_critical: bool = False, non_lethal: bool = False) -> dict:
     """Apply damage, including 5e death-save failures for damage at 0 HP."""
     before_hp = int(getattr(character, "hp_current", 0) or 0)
     dealt = max(0, int(damage or 0))
@@ -644,7 +646,10 @@ def apply_character_damage(character: object, damage: int, *, is_critical: bool 
             "conditions": _condition_list(character),
         }
 
-    if dropped_to_zero:
+    if dropped_to_zero and non_lethal:
+        _set_death_saves(character, {**default_death_saves(), 'stable': True})
+        _add_condition(character, 'prone')
+    elif dropped_to_zero:
         remaining_damage = damage_to_hp - before_hp
         if remaining_damage >= get_effective_hp_max(character):
             instant_death = True

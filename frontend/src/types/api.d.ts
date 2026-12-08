@@ -1231,6 +1231,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/game/combat/{session_id}/parley": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Combat Parley */
+        post: operations["combat_parley_game_combat__session_id__parley_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/game/combat/{session_id}/predict": {
         parameters: {
             query?: never;
@@ -1247,6 +1264,23 @@ export interface paths {
          *     仅作为 UI 参考值展示；实际战斗仍以 /attack-roll / /spell-roll 为准。
          */
         post: operations["predict_action_endpoint_game_combat__session_id__predict_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/game/combat/{session_id}/prop-interact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prop Interact */
+        post: operations["prop_interact_game_combat__session_id__prop_interact_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3001,10 +3035,20 @@ export interface components {
              * @default false
              */
             is_offhand: boolean;
+            /**
+             * Is Ranged
+             * @default false
+             */
+            is_ranged: boolean;
             /** Lucky D20 Value */
             lucky_d20_value?: number | null;
             /** Maneuver */
             maneuver?: ("precision" | "lunging") | null;
+            /**
+             * Non Lethal
+             * @default false
+             */
+            non_lethal: boolean;
             /** Request Id */
             request_id: string;
             /** Second D20 Value */
@@ -3910,6 +3954,11 @@ export interface components {
              * @default false
              */
             is_ranged: boolean;
+            /**
+             * Non Lethal
+             * @default false
+             */
+            non_lethal: boolean;
             /** Request Id */
             request_id?: string | null;
             /** Target Id */
@@ -3964,6 +4013,10 @@ export interface components {
             dice_result?: {
                 [key: string]: unknown;
             } | null;
+            /** Encounter Result */
+            encounter_result?: {
+                [key: string]: unknown;
+            } | null;
             /** Hit */
             hit?: boolean | null;
             /** Is Crit */
@@ -3986,6 +4039,8 @@ export interface components {
             maneuver_effect?: {
                 [key: string]: unknown;
             } | null;
+            /** Non Lethal */
+            non_lethal?: boolean | null;
             /** Outcome */
             outcome?: string | null;
             /**
@@ -4033,6 +4088,7 @@ export interface components {
              * @default false
              */
             pending_save: boolean;
+            prop?: components["schemas"]["InteractivePropView"] | null;
             /** Raw Damage */
             raw_damage?: number | null;
             /** Reaction Prompt */
@@ -4076,6 +4132,54 @@ export interface components {
             skill: string;
             /** Target Id */
             target_id: string;
+        };
+        /** CombatParleyRequest */
+        CombatParleyRequest: {
+            /**
+             * Approach
+             * @enum {string}
+             */
+            approach: "intimidate" | "persuade";
+            /**
+             * Argument
+             * @default
+             */
+            argument: string;
+            /** Combat Id */
+            combat_id: string;
+            /** Entity Id */
+            entity_id: string;
+            /** Expected Turn Token */
+            expected_turn_token: string;
+            /** Request Id */
+            request_id: string;
+            /** Target Id */
+            target_id?: string | null;
+        };
+        /** CombatPropRequest */
+        CombatPropRequest: {
+            /** Combat Id */
+            combat_id: string;
+            /** Direction */
+            direction?: ("n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "nw") | null;
+            /** Entity Id */
+            entity_id: string;
+            /** Expected Turn Token */
+            expected_turn_token: string;
+            /**
+             * Interaction
+             * @enum {string}
+             */
+            interaction: "trigger" | "attack" | "sabotage";
+            /**
+             * Is Ranged
+             * @default false
+             */
+            is_ranged: boolean;
+            /** Prop Id */
+            prop_id: string;
+            /** Request Id */
+            request_id: string;
         };
         /**
          * CombatStateResponse
@@ -4122,6 +4226,11 @@ export interface components {
             ground_items: {
                 [key: string]: unknown;
             }[];
+            /**
+             * Interactive Props
+             * @default []
+             */
+            interactive_props: components["schemas"]["InteractivePropView"][];
             /** Lair Action Prompt */
             lair_action_prompt?: {
                 [key: string]: unknown;
@@ -4449,6 +4558,11 @@ export interface components {
         DamageRollRequest: {
             /** Damage Values */
             damage_values?: number[] | null;
+            /**
+             * Non Lethal
+             * @default false
+             */
+            non_lethal: boolean;
             /** Pending Attack Id */
             pending_attack_id: string;
         };
@@ -4755,6 +4869,8 @@ export interface components {
             spell_subtle_material_status?: {
                 [key: string]: string | null;
             } | null;
+            /** Surrendered */
+            surrendered?: boolean | null;
         } & {
             [key: string]: unknown;
         };
@@ -5625,6 +5741,39 @@ export interface components {
             offset_rounds: number;
             /** Sound Volume */
             sound_volume?: ("whisper" | "normal" | "scream") | null;
+        };
+        /** InteractivePropView */
+        InteractivePropView: {
+            /** Ac */
+            ac: number;
+            /** Available Interactions */
+            available_interactions: ("trigger" | "attack" | "sabotage")[];
+            /** Check Dc */
+            check_dc: number;
+            /** Hp Current */
+            hp_current: number;
+            /** Hp Max */
+            hp_max: number;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "brazier" | "chandelier" | "oil_barrel" | "barricade" | "alarm_bell";
+            /** Label */
+            label: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "intact" | "triggered" | "spilled" | "destroyed" | "disabled";
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Z Ft */
+            z_ft: number;
         };
         /** JoinRoomRequest */
         JoinRoomRequest: {
@@ -10549,6 +10698,41 @@ export interface operations {
             };
         };
     };
+    combat_parley_game_combat__session_id__parley_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CombatParleyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CombatActionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     predict_action_endpoint_game_combat__session_id__predict_post: {
         parameters: {
             query?: never;
@@ -10571,6 +10755,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prop_interact_game_combat__session_id__prop_interact_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CombatPropRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CombatActionResult"];
                 };
             };
             /** @description Validation Error */

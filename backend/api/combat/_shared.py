@@ -206,6 +206,7 @@ async def _build_combat_snapshot(
             if subtle_status is not None:
                 entity['spell_subtle_material_status'] = subtle_status
 
+    from services.world_entity_reconciliation import enemy_life_state
     for enemy in enemies:
         enemy_id = enemy.get("id")
         if not enemy_id:
@@ -221,6 +222,8 @@ async def _build_combat_snapshot(
             "name": enemy.get("name", "Enemy"),
             "is_player": False,
             "is_enemy": True,
+            "life_state": enemy_life_state(enemy),
+            "surrendered": enemy_life_state(enemy) == "surrendered",
             "hp_current": enemy.get("hp_current", 0),
             "hp_max": hp_max,
             "ac": ac,
@@ -261,8 +264,11 @@ async def _build_combat_snapshot(
     for entity_id, status in public_banishments(combat).items():
         if entity_id in entities:
             entities[entity_id]["banishment"] = status
+    from services.combat_prop_service import public_combat_props
     combat_view = serialize_combat(combat)
     grid_view = combat_view['grid_data']
+    props = public_combat_props(grid_view)
+    grid_view.pop('interactive_props', None)
     overlays = grid_view.pop(TERRAIN_OVERLAY_KEY, [])
     other_overlays = [row for row in overlays if isinstance(row, dict) and row.get('effect') != 'ice_storm'] if isinstance(overlays, list) else []
     active_overlays = [*other_overlays, *project_ice_storm_terrain(session, combat)]
@@ -294,6 +300,7 @@ async def _build_combat_snapshot(
         "objects": public_combat_objects(session, combat, viewer_character_id=viewer_character_id),
         "plants": public_combat_plants(session, combat, viewer_character_id=viewer_character_id),
         "ground_items": list(ground.values()),
+        "interactive_props": props,
         "spell_consents": await public_consents(db, session, combat, await roster.party(), viewer_ids),
         "turn_states": turn_states,
     }

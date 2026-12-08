@@ -256,7 +256,8 @@ export function createDioramaSceneEngine({
     zoom = options.zoom || 1
     const theme = DIORAMA_THEMES[options.theme] ? options.theme : 'dungeon'
     const signature = JSON.stringify([theme, next.cam, next.viewWidth, next.viewHeight,
-      next.cells.map(cell => [cell.key, cell.surfaceY, cell.fallFromFt, cell.terrainKind])])
+      next.cells.map(cell => [cell.key, cell.surfaceY, cell.fallFromFt, cell.terrainKind]),
+      (next.props || []).map(prop => [prop.id, prop.kind, prop.state, prop.x, prop.y, prop.z_ft, prop.isSelected])])
     if (boardSignature !== signature) {
       clearBoard()
       const terrain = buildDioramaTerrain(next, theme)
@@ -266,7 +267,10 @@ export function createDioramaSceneEngine({
       scene.add(board)
       const palette = DIORAMA_THEMES[theme]
       low = Math.min(0, ...next.cells.map(cell => cell.surfaceY))
-      high = Math.max(0, ...next.cells.map(cell => cell.surfaceY + (cell.terrainKind === 'wall' ? .9 : 0)))
+      high = Math.max(0, ...next.cells.map(cell => Math.max(
+        cell.surfaceY + (cell.terrainKind === 'wall' ? .9 : 0),
+        cell.prop?.state === 'intact' ? (cell.prop.z_ft || 0) * TABLETOP_HEIGHT_PER_FOOT : 0,
+      )))
       const midX = next.cam.x0 + (next.viewWidth - 1) / 2, midZ = next.cam.y0 + (next.viewHeight - 1) / 2
       scene.fog = new THREE.FogExp2(dioramaColor(palette.fog), .012)
       hemisphere.color.copy(dioramaColor(palette.ambient))
@@ -329,6 +333,7 @@ export function createDioramaSceneEngine({
     for (const hit of hits) {
       for (let object = hit.object; object; object = object.parent) {
         if (object.userData.unitId) return { unitId: object.userData.unitId }
+        if (object.userData.propId) return { propId: object.userData.propId, gridKey: object.userData.gridKey }
         if (object.userData.gridKey) return { gridKey: object.userData.gridKey }
       }
     }

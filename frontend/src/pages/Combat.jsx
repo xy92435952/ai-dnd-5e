@@ -22,6 +22,8 @@ import CombatStage from '../components/combat/CombatStage'
 import CombatOutcomeOverlay from '../components/combat/CombatOutcomeOverlay'
 import { useCombatFeedback } from '../hooks/useCombatFeedback'
 import CombatHud from '../components/combat/CombatHud'
+import { CombatParleyControls, CombatPropPanel, CombatTacticalShortcuts } from '../components/combat/CombatTacticalActions'
+import { useCombatTacticalActions } from '../hooks/useCombatTacticalActions'
 import CombatOverlays from '../components/combat/CombatOverlays'
 import AiTurnRecoveryPanel from '../components/AiTurnRecoveryPanel'
 import SpellConsentPanel from '../components/combat/SpellConsentPanel'
@@ -65,7 +67,7 @@ export default function Combat() {
     moveMode, setMoveMode,
     helpMode,
     selectedWeaponName, setSelectedWeaponName,
-    isRanged, setIsRanged,
+    isRanged, setIsRanged, nonLethal, setNonLethal,
     showThreat, setShowThreat,
     aoePreview,
     aoeHover,
@@ -185,6 +187,9 @@ export default function Combat() {
     [combat, entities],
   )
   const [delayAfterEntityId, setDelayAfterEntityId] = useState('')
+  const [selectedPropId, setSelectedPropId] = useState(null)
+  const interactiveProps = combat?.interactive_props || []
+  const selectedProp = interactiveProps.find(prop => prop.id === selectedPropId)
   const recoveryCharacterId = effectivePlayerId || playerId
   const [isRecoveringThrownWeapons, setIsRecoveringThrownWeapons] = useState(false)
   const [lastRecoveredThrownWeapons, setLastRecoveredThrownWeapons] = useState([])
@@ -357,6 +362,15 @@ export default function Combat() {
     finally { setReconnecting(false) }
   }
 
+  const tactical = useCombatTacticalActions({
+    combat, sessionId, actorId: recoveryCharacterId, processingRef: page.processingRef,
+    setError: page.setError, setIsProcessing: page.setIsProcessing, showDice, addLog,
+    reloadCombat: runtime.reloadCombat, setCombatOver: page.setCombatOver, setSession,
+  })
+  const canUseTactical = canActThisTurn && !combatSyncBlocked && !combatOver && !combat?.reaction_pending
+    && !runtime.attackNeedsRecovery && !runtime.spellNeedsRecovery && !runtime.maneuverNeedsRecovery && !returnNeedsRecovery
+    && ((!turnState?.action_used && !turnState?.attacks_made) || turnState?.additional_actions_remaining > 0)
+  const selectTacticalProp = id => { setSelectedPropId(id); setMoveMode(false) }
   const readyDisabled = !canActThisTurn || isProcessing || combatSyncBlocked || Boolean(combatOver)
     || runtime.checkNeedsRecovery || returnNeedsRecovery || runtime.attackNeedsRecovery
     || runtime.spellNeedsRecovery || runtime.maneuverNeedsRecovery || turnState?.action_used || turnState?.reaction_used
@@ -609,6 +623,15 @@ export default function Combat() {
         hazards={hazards}
         objectives={objectives}
         terrainDetails={terrainDetails}
+        interactiveProps={interactiveProps}
+        selectedPropId={selectedPropId}
+        onSelectProp={selectTacticalProp}
+        propPanel={selectedProp && <CombatPropPanel key={selectedProp.id} prop={selectedProp} props={interactiveProps}
+          origin={entityPositions[recoveryCharacterId]} isRanged={isRanged} isBusy={isProcessing} canAct={canUseTactical}
+          onSelect={selectTacticalProp} onClose={() => setSelectedPropId(null)}
+          onSubmit={intent => tactical.submit('prop', intent)} />}
+        parleyControls={<CombatParleyControls entity={selectedTargetEntity} canAct={canUseTactical}
+          isBusy={isProcessing} result={tactical.parleyResult} onSubmit={intent => tactical.submit('parley', intent)} />}
         tacticalContext={tacticalContext}
         entityPositions={entityPositions}
         entities={entities}
@@ -636,7 +659,7 @@ export default function Combat() {
         recoveredThrownWeapons={lastRecoveredThrownWeapons}
         isRecoveringThrownWeapons={isRecoveringThrownWeapons}
         thrownRecoveryError={thrownRecoveryError}
-        onSelectTarget={setSelectedTarget}
+        onSelectTarget={id => { setSelectedPropId(null); setSelectedTarget(id) }}
         onInspectTarget={handleInspectTarget}
         onHelpTarget={handleHelpTarget}
         onMoveTo={handleMoveTo}
@@ -677,6 +700,12 @@ export default function Combat() {
         helpMode={helpMode}
         isRanged={isRanged}
         selectedWeaponName={selectedWeaponName}
+        tacticalShortcuts={<CombatTacticalShortcuts isRanged={isRanged} nonLethal={nonLethal}
+          onToggleNonLethal={() => setNonLethal(value => !value)}
+          onOpenProps={interactiveProps.length ? () => selectTacticalProp(
+            (selectedProp || interactiveProps.find(prop => prop.available_interactions?.length) || interactiveProps[0]).id,
+          ) : null}
+          onRecover={tactical.pending ? tactical.recover : null} />}
         onSessionChange={runtime.setSession}
         onTurnStateChange={page.setTurnState}
         onError={page.setError}
@@ -687,7 +716,7 @@ export default function Combat() {
         onDelayAfterEntityChange={setDelayAfterEntityId}
         onEndConcentration={handleEndConcentration}
         onToggleMove={() => setMoveMode(m => !m)}
-        onToggleRanged={() => { setIsRanged(r => !r); setSelectedWeaponName('') }}
+        onToggleRanged={() => { setIsRanged(r => !r); setNonLethal(false); setSelectedWeaponName('') }}
         onSelectedWeaponChange={setSelectedWeaponName}
         classResources={classResources}
         useLuckyAttack={useLuckyAttack}

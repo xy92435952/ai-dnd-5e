@@ -12,6 +12,7 @@ from services.game_combat_action_executor import (
     _execute_creative_action,
     _execute_move_action,
     _find_closest_alive_enemy_id,
+    execute_tactical_intent,
     choose_narration_action_type as _choose_narration_action_type,
 )
 from services.state_revision_service import commit_revisioned
@@ -119,7 +120,7 @@ async def execute_natural_language_combat_action(
     enemies = list((session.game_state or {}).get("enemies", []))
     parsed = await parse_combat_action(
         player_input=action_text,
-        game_state=build_combat_parser_state(characters=characters, enemies=enemies),
+        game_state=build_combat_parser_state(characters=characters, enemies=enemies, grid_data=combat_state.grid_data),
         player_id=player_id, player_data=build_player_parser_data(player=player),
         positions=dict(combat_state.entity_positions or {}),
         move_remaining=max(0, ts["movement_max"] - ts["movement_used"]),
@@ -127,7 +128,7 @@ async def execute_natural_language_combat_action(
     actions = parsed.get("actions") or []
     if len(actions) > 12 or not all(isinstance(action, dict) for action in actions):
         raise HTTPException(400, "行动过于复杂，请分步声明")
-    supported = {"move", "attack", "dodge", "dash", "disengage", "help"}
+    supported = {"move", "attack", "dodge", "dash", "disengage", "help", "interact_prop", "parley"}
     unsupported = any(action.get("type") not in supported for action in actions)
     messages, dice_display, hazards, ready_results = [], [], [], []
     errors, awaiting_resolution = [], False
@@ -155,10 +156,14 @@ async def execute_natural_language_combat_action(
                 destination = positions.get(str(target_id)) if target_id else action.get("target_pos")
                 if not current or not isinstance(destination, dict):
                     raise HTTPException(400, "无法确定移动目的地")
-                if target_id:
+                if target_id or action.get('approach_prop'):
                     movement = _ai_move_toward(current, destination,
                         max(0, ts["movement_max"] - ts["movement_used"]), positions, player_id,
                         grid_data=combat_state.grid_data)
+                    if action.get('approach_prop'):
+                        from services.combat_grid_service import chebyshev_distance
+                        if not movement or chebyshev_distance(movement, destination) > 1:
+                            raise HTTPException(400, '剩余移动力无法沿可通行路线到达物件相邻格。')
                     if not movement:
                         continue
                     destination = movement
@@ -172,7 +177,10 @@ async def execute_natural_language_combat_action(
                 if not target_id:
                     positions = dict(combat_state.entity_positions or {})
                     here = positions.get(player_id, {})
-                    living = [enemy for enemy in (session.game_state or {}).get("enemies", []) if enemy.get("hp_current", 0) > 0]
+                    from services.combat_banishment_service import is_banished
+                    from services.world_entity_reconciliation import enemy_is_combatant
+                    living = [enemy for enemy in (session.game_state or {}).get("enemies", [])
+                        if enemy_is_combatant(enemy) and not is_banished(enemy)]
                     def distance(enemy):
                         there = positions.get(str(enemy.get("id")), {})
                         return max(abs(there.get("x", 0)-here.get("x", 0)), abs(there.get("y", 0)-here.get("y", 0)))
@@ -181,7 +189,8 @@ async def execute_natural_language_combat_action(
                     raise HTTPException(400, "没有可攻击的目标")
                 attack = await attack_roll(session_id, AttackRollRequest(**envelope,
                     target_id=str(target_id), action_type="ranged" if action.get("is_ranged") else "melee",
-                    is_offhand=bool(action.get("is_offhand")), weapon_name=action.get("weapon_name")), db, user_id)
+                    is_offhand=bool(action.get("is_offhand")), weapon_name=action.get("weapon_name"),
+                    non_lethal=action.get('non_lethal') is True), db, user_id)
                 if attack.get('pending_defense') and attack.get('pending_attack_id') and attack.get('d20') is not None:
                     root_key = f"attack:{envelope['request_id']}"
                     record = combat_receipt(session, root_key)
@@ -193,7 +202,20 @@ async def execute_natural_language_combat_action(
                 result = attack
                 if attack["hit"] and not attack.get('pending_maneuver') and not attack.get('pending_save'):
                     result = await damage_roll(session_id, DamageRollRequest(pending_attack_id=attack["pending_attack_id"]), db, user_id)
-                    dice_display.append(_damage_display(result))
+                    if result.get('total_damage') is not None:
+                        dice_display.append(_damage_display(result))
+            elif action_type in {'interact_prop', 'parley'}:
+                result = await execute_tactical_intent(session_id, action, envelope, db, user_id)
+                dice = result.get('dice_result') or {}
+                check = dice if action_type == 'parley' else dice.get('check')
+                attack = dice.get('attack') if action_type == 'interact_prop' else None
+                if check:
+                    dice_display.append({'label': '交涉' if action_type == 'parley' else '操作物件',
+                        'dice_face': 20, 'raw': check['d20'], 'total': check['total'],
+                        'against': f"DC {check['dc']}", 'outcome': '成功' if check['success'] else '失败',
+                        **({'dc_breakdown': check['dc_breakdown']} if 'dc_breakdown' in check else {})})
+                elif attack:
+                    dice_display.append(_attack_display(attack))
             else:
                 result = await combat_action(session_id, CombatActionRequest(**envelope,
                     action_text=action_type, target_id=action.get("target_id")), db, user_id)
@@ -240,6 +262,7 @@ async def execute_natural_language_combat_action(
         await _broadcast_combat(session, None if combat_over else combat_state,
             CombatUpdate(actor_id=player_id, actor_name=player.name, action="natural_language",
                          narration=narrative, combat_over=combat_over, outcome=outcome,
+                         encounter_result=(session.game_state or {}).get('last_encounter_result') if combat_over else None,
                          ready_action_results=ready_results), db=db)
     except Exception:
         pass

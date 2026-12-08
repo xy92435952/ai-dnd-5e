@@ -37,7 +37,7 @@ class CombatMutationRoute(APIRoute):
         # Willingness is an out-of-turn choice and may revoke a pending spell.
         guarded = (not path.endswith('/spell-consent') and
                    set(kwargs.get("methods") or ()).intersection({"POST", "PUT", "PATCH", "DELETE"}))
-        if guarded and not path.endswith(("/ready-action", "/ai-turn", "/condition/add", "/condition/remove")) and not path.endswith(("/concentration/end", "/end", "/action", "/move", "/class-feature", "/predict", "/reaction-move-preview", "/attack-roll", "/damage-roll", "/spell-roll", "/spell-confirm", "/spell", "/death-save", "/smite", "/reaction", "/maneuver", "/legendary-action", "/legendary-action/skip", "/lair-action", "/lair-action/skip", "/end-turn", "/delay-turn", "/grapple-shove", "/grapple-escape", "/inspect")):
+        if guarded and not path.endswith(("/ready-action", "/ai-turn", "/condition/add", "/condition/remove")) and not path.endswith(("/concentration/end", "/end", "/action", "/move", "/class-feature", "/predict", "/reaction-move-preview", "/attack-roll", "/damage-roll", "/spell-roll", "/spell-confirm", "/spell", "/death-save", "/smite", "/reaction", "/maneuver", "/legendary-action", "/legendary-action/skip", "/lair-action", "/lair-action/skip", "/end-turn", "/delay-turn", "/grapple-shove", "/grapple-escape", "/inspect", "/prop-interact", "/parley")):
             dependencies = list(kwargs.get("dependencies") or [])
             if not any(item.dependency is require_completed_attack for item in dependencies):
                 dependencies.insert(0, Depends(require_completed_attack))

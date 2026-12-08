@@ -1,15 +1,68 @@
 """Reconcile narrative NPC references with authored IDs and combat results."""
+from sqlalchemy.orm.attributes import flag_modified
+
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 
 
 def enemy_life_state(enemy):
     if enemy.get("dead") is True:
         return "dead"
-    if enemy.get("hp_current", 1) > 0:
+    if enemy.get("surrendered") is True or enemy.get("life_state") == "surrendered":
+        return "surrendered"
+    if (enemy.get("hp_current", 1) or 0) > 0:
         return "alive"
     # Existing enemy endpoints resolve HP <= 0 as lethal. The legacy default
     # dead=False alone is not evidence of a nonlethal outcome.
     return enemy.get("life_state") if enemy.get("life_state") in {"unconscious", "stable"} else "dead"
+
+
+def enemy_is_combatant(enemy):
+    return (enemy.get('hp_current', 0) or 0) > 0 and enemy_life_state(enemy) == 'alive'
+
+
+def record_subdued_encounter(session, combat, enemies):
+    """Preserve surviving opponents and their outcome when the encounter closes."""
+    from schemas.gameplay import WorldEntity
+
+    if combat is None:
+        return
+    raw = session.game_state or {}
+    if (raw.get('last_encounter_result') or {}).get('combat_id') == str(combat.id):
+        return
+    captives = [enemy for enemy in enemies if enemy_life_state(enemy) == 'unconscious']
+    surrendered = [enemy for enemy in enemies if enemy_life_state(enemy) == 'surrendered']
+    if not (captives or surrendered):
+        return
+    gameplay = read_gameplay_state(session)
+    location_id = (raw.get('location_graph') or {}).get('current_location_id')
+    for enemy in [*captives, *surrendered]:
+        npc = npc_for_enemy(gameplay, enemy, enemies)
+        if npc is None:
+            identity = unique_enemy_source_id(enemy, enemies) or str(enemy['id'])
+            if identity in gameplay.world.entities:
+                continue
+            gameplay.world.entities[identity] = WorldEntity(id=identity, kind='npc',
+                name=str(enemy.get('name') or '敌人')[:100], location_id=location_id,
+                state=enemy_world_health(enemy))
+        else:
+            npc.state = {**npc.state, **enemy_world_health(enemy)}
+    write_gameplay_state(session, gameplay)
+    captive_names = [str(enemy.get('name') or '敌人') for enemy in captives]
+    surrendered_names = [str(enemy.get('name') or '敌人') for enemy in surrendered]
+    summary = '。'.join(text for names, text in (
+        (captive_names, '俘虏：' + '、'.join(captive_names)),
+        (surrendered_names, '投降停火：' + '、'.join(surrendered_names)),
+    ) if names) + '。'
+    result = {
+        'combat_id': str(combat.id), 'title': '遭遇结束', 'status': 'succeeded', 'outcome': 'victory',
+        'reason': 'mixed_subdue' if captives and surrendered else 'parley' if surrendered else 'non_lethal_capture',
+        'summary': summary, 'captive_names': captive_names, 'surrendered_names': surrendered_names,
+    }
+    session.game_state = {**(session.game_state or {}), 'last_encounter_result': result,
+        'previous_encounter': {**result, 'enemies': [
+            {'id': enemy['id'], 'name': enemy.get('name'), **enemy_world_health(enemy)} for enemy in enemies
+        ]}}
+    flag_modified(session, 'game_state')
 
 
 def enemy_world_health(enemy):

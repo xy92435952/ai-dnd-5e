@@ -75,7 +75,8 @@ def check_combat_over(
     player_hp: int,
 ) -> tuple[bool, Optional[str]]:
     from services.combat_banishment_service import permanently_banished
-    alive_enemies = [e for e in enemies if e.get("hp_current", 0) > 0 and not permanently_banished(e)]
+    from services.world_entity_reconciliation import enemy_is_combatant
+    alive_enemies = [e for e in enemies if enemy_is_combatant(e) and not permanently_banished(e)]
     if not alive_enemies:
         return True, "victory"
     return False, None

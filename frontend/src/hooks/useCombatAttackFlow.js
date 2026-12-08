@@ -57,7 +57,7 @@ function buildAttackLogDice(atkResult, hit) {
 }
 
 export function useCombatAttackFlow({
-  sessionId, playerId, selectedTarget, isRanged, isMultiplayer = false, selectedWeaponName, combat,
+  sessionId, playerId, selectedTarget, isRanged, nonLethal = false, isMultiplayer = false, selectedWeaponName, combat,
   isProcessing, canActThisTurn = true, isPlayerTurn, processingRef,
   setIsProcessing, setError, showDice, addLog, setTurnState, setCombat,
   setSelectedTarget, setSmitePrompt, setCombatOver, loadCombatSnapshot,
@@ -117,6 +117,7 @@ export function useCombatAttackFlow({
             target_id: selectedTarget, action_type: !options.isOffhand && isRanged ? 'ranged' : 'melee',
             is_offhand: Boolean(options.isOffhand), weapon_name: options.isOffhand ? null : selectedWeaponName || null,
             ...(options.useWarMagic ? { use_war_magic: true } : {}),
+            ...(nonLethal && (!isRanged || options.isOffhand) ? { non_lethal: true } : {}),
             ...(options.maneuver ? { maneuver: options.maneuver } : {}),
             use_lucky: Boolean(useLuckyAttack && getLuckyPointsRemaining(classResources) > 0),
             use_bardic_inspiration: Boolean(useBardicAttack && getBardicInspiration(classResources)),
@@ -220,9 +221,13 @@ export function useCombatAttackFlow({
 
       // Persist a snapshot-recovered hit before submitting damage too. This also
       // recovers a lost winning-hit response after CombatState has been deleted.
-      saved = { ...saved, pending: attack }
+      const damageNonLethal = saved?.damageNonLethal ?? Boolean(
+        saved?.intent?.non_lethal || attack.non_lethal || (nonLethal && !(attack.is_ranged ?? isRanged)))
+      saved = { ...saved, pending: attack, damageNonLethal }
       remember(saved)
-      const damage = await gameApi.damageRoll(sessionId, attack.pending_attack_id)
+      const damage = damageNonLethal
+        ? await gameApi.damageRoll(sessionId, attack.pending_attack_id, { non_lethal: true })
+        : await gameApi.damageRoll(sessionId, attack.pending_attack_id)
       const { faces } = parseDiceNotation(damage.damage_dice || attack.damage_dice || '1d8')
       const rolls = [...(damage.damage_rolls || []), ...(damage.critical_damage_rolls || [])]
       const rerolls = (damage.damage_roll?.gwf_choices || []).map(({ index, result }) => `${index}=${result}`)
@@ -324,7 +329,7 @@ export function useCombatAttackFlow({
         setIsProcessing(false)
       }
     }
-  }, [sessionId, playResult, playerId, selectedTarget, isRanged, selectedWeaponName, combat,
+  }, [sessionId, playResult, playerId, selectedTarget, isRanged, nonLethal, selectedWeaponName, combat,
     isProcessing, canActThisTurn, isPlayerTurn, processingRef, setIsProcessing,
     setError, showDice, addLog, setTurnState, setCombat, setSelectedTarget,
     setSmitePrompt, setCombatOver, loadCombatSnapshot, classResources,

@@ -11,6 +11,22 @@ const base = { viewWidth: 5, viewHeight: 2, cam: { x0: 0, y0: 0 }, playerId: 'he
   entityPositions: coordinates, tokenLabels: { hero: 'A1', foe: 'E1' }, turnState: { movement_max: 8, movement_used: 0 } }
 
 describe('combatSceneViewModel', () => {
+  it('maps available and spent props to visible cells with their tactical label', () => {
+    const props = [
+      { id: 'bell', kind: 'alarm_bell', label: '铜钟', x: 1, y: 0, state: 'intact', available_interactions: ['sabotage'] },
+      { id: 'brazier', kind: 'brazier', label: '火盆', x: 2, y: 0, state: 'destroyed', available_interactions: [] },
+      { id: 'barricade', kind: 'barricade', label: '掩体', x: 3, y: 0, state: 'intact' },
+      { id: 'offscreen', kind: 'barricade', label: '掩体', x: 18, y: 1, state: 'intact' },
+    ]
+    const view = buildCombatSceneViewModel({ viewWidth: 4, viewHeight: 3, cam: { x0: 0, y0: 0 },
+      interactiveProps: props, selectedPropId: 'bell', walls: new Set(['3_0']),
+      terrainDetails: { '3_0': { terrain: 'half_cover' } } })
+    expect(view.props.map(prop => prop.id)).toEqual(['bell', 'brazier', 'barricade'])
+    expect(view.cells.find(cell => cell.key === '3_0')).toMatchObject({ interactive: true, disabledReason: '' })
+    expect(view.cells.find(cell => cell.key === '1_0')).toMatchObject({ prop: { id: 'bell', isSelected: true },
+      interactive: true, ariaLabel: '铜钟 · 完好' })
+    expect(view.cells.find(cell => cell.key === '2_0').prop.stateLabel).toBe('已破坏')
+  })
   it('retains authored height on floor, walls and drops after live terrain projection', () => {
     const terrain = buildGridTerrainSets({ '0_0': { z_ft: 5 }, '1_0': { terrain: 'wall', elevation_ft: 15 },
       '2_0': { terrain: 'half_cover', height_ft: 5 }, '3_0': { terrain: 'drop', fall_from_z_ft: 20, landing_z_ft: -5 } })

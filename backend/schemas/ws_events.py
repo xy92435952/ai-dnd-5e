@@ -215,6 +215,7 @@ class CombatUpdate(_BaseEvent):
     current_entity_id: Optional[str] = None    # 当前回合归属（前端判 owner 用）
     combat_over: Optional[bool] = None
     outcome: Optional[str] = None
+    encounter_result: Optional[dict[str, Any]] = None
     actor_id: Optional[str] = None
     actor_name: Optional[str] = None
     narration: Optional[str] = None

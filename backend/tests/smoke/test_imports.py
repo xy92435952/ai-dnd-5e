@@ -296,7 +296,7 @@ def test_combat_routes_registered():
     from api.combat import router
 
     routes = list(iter_effective_routes(router))
-    assert len(routes) == 35, f"期望 35 个 combat 路由，实际 {len(routes)}"
+    assert len(routes) == 37, f"期望 35 个 combat 路由，实际 {len(routes)}"
 
 
 def test_import_combat_pipeline_modules():
@@ -359,6 +359,8 @@ def test_combat_route_paths_unchanged():
         "/game/combat/{session_id}/maneuver",
         "/game/combat/{session_id}/move",
         "/game/combat/{session_id}/predict",
+        "/game/combat/{session_id}/prop-interact",
+        "/game/combat/{session_id}/parley",
         "/game/combat/{session_id}/reaction",
         "/game/combat/{session_id}/reaction-move-preview",
         "/game/combat/{session_id}/ready-action",

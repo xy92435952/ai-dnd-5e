@@ -36,6 +36,7 @@ export default function CombatHud({
   helpMode,
   isRanged,
   selectedWeaponName,
+  tacticalShortcuts,
   classResources = {},
   useLuckyAttack = false,
   useBardicAttack = false,
@@ -94,6 +95,7 @@ export default function CombatHud({
           helpMode={helpMode}
           isRanged={isRanged}
           selectedWeaponName={selectedWeaponName}
+          tacticalShortcuts={tacticalShortcuts}
         />
 
         <CombatHudSkillBar

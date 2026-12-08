@@ -129,7 +129,14 @@ async def prepare_burning_hands_area(db, *, session, combat, caster, caster_id, 
         point = area_point(row['position'])
         if burning_member(origin, direction, point, include_origin=include_origin) and not shatter_path_blocked(grid, origin, point):
             objects.append(row['id'])
+    from services.combat_prop_service import combustible_props
+    fire_cells = {(x, y) for x in range(max(0, origin['x'] - 3), min(20, origin['x'] + 4))
+                  for y in range(max(0, origin['y'] - 3), min(12, origin['y'] + 4))
+                  if (burning_member(origin, direction, area_point({'x': x, 'y': y}), include_origin=include_origin)
+                      and not shatter_path_blocked(grid, origin, {'x': x, 'y': y}))}
+    fire_props = combustible_props(grid, fire_cells)
     return {'version': 2, 'kind': 'burning_hands', 'center': deepcopy(origin),
+        **({'fire_props': fire_props} if fire_props else {}),
         'direction': deepcopy(direction), 'include_origin': include_origin,
         'creature_ids': ids, 'inorganic_ids': [], 'save_cover': cover,
         'objects': prepare_burning_hands_object_targets(session, combat, objects)}

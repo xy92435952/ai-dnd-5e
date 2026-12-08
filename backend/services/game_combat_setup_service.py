@@ -264,6 +264,10 @@ async def init_combat(
     if enemies and not living_enemies:
         from fastapi import HTTPException
         raise HTTPException(409, '这些敌人已经死亡，不能重新加入当前战斗。')
+    from services.world_entity_reconciliation import enemy_life_state
+    if living_enemies and all(enemy_life_state(enemy) in {'surrendered', 'unconscious', 'stable'} for enemy in living_enemies) and not pending_here(session):
+        from fastapi import HTTPException
+        raise HTTPException(409, '这些敌人已脱离战斗，不能重新加入当前战斗。')
     enemies = living_enemies
     await reconcile_retained_stoneskin(db, session)
     await retain_encounter_stoneskin(db, session, enemies)
@@ -345,6 +349,8 @@ async def init_combat(
             if key not in grid_data:
                 grid_data[key] = {'terrain': 'objective', 'label': objective['definition']['title']}
 
+    from services.combat_prop_service import initialize_combat_props
+    grid_data = initialize_combat_props(grid_data, positions, reserved_cells=reserved_cells)
     from services.combat_absorb_elements_service import prepare_absorb_elements_combat, bind_world_absorb_elements
     for character in characters:
         prepare_absorb_elements_combat(character, session)
@@ -631,6 +637,8 @@ def _authored_battlefield(module, state):
                 exclude={'x', 'y', 'fall_from_z_ft', 'landing_z_ft'}, exclude_none=True)
             for c in field.cells
         }}
+        if 'props' in field.model_fields_set:
+            grid['interactive_props'] = [prop.model_dump() for prop in field.props]
         if falls:
             grid['_authored_fall_cells'] = {
                 f'{cell.x}_{cell.y}': {'terrain': 'drop', 'label': cell.label,

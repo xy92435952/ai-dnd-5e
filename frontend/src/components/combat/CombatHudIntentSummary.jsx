@@ -16,6 +16,7 @@ export default function CombatHudIntentSummary({
   helpMode = false,
   isRanged = false,
   selectedWeaponName = '',
+  tacticalShortcuts,
 }) {
   const selectedTargetEntity = selectedTarget ? entities?.[selectedTarget] : null
   const status = buildIntentStatus({
@@ -46,6 +47,7 @@ export default function CombatHudIntentSummary({
           <em>{status.detail}</em>
         </span>
         {modeLabel && <span className="combat-intent-mode" title={modeLabel}>{modeLabel}</span>}
+        {tacticalShortcuts}
       </div>
 
       <div className="combat-intent-economy" role="list" aria-label="本回合资源">

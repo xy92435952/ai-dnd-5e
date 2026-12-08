@@ -691,7 +691,9 @@ async def handle_ai_attack_action(
                     from services.combat_attack_maneuver_service import spend_declared_maneuver
                     paid_maneuver = spend_declared_maneuver(achar, 'lunging')
                     decision['_maneuver_spent'] = True
-                other_disadvantage = target_dodging or bool(protection.get('effect')) or (bool(defender_interception) and atk_idx == 0)
+                from services.combat_prop_service import consume_alarm_distraction
+                alarm_distraction = consume_alarm_distraction(session, e) if is_enemy and e else False
+                other_disadvantage = target_dodging or bool(protection.get('effect')) or alarm_distraction or (bool(defender_interception) and atk_idx == 0)
                 result_obj = svc.resolve_melee_attack(
                     combat=combat,
                     attacker_derived=attack_derived,
@@ -711,6 +713,8 @@ async def handle_ai_attack_action(
                     distance=ai_dist,
                     defer_damage=bool(achar),
                 )
+                if alarm_distraction:
+                    result_obj.attack_roll.setdefault('disadvantage_sources', []).append('alarm bell')
                 result_obj, precision = improve_ai_miss(achar, decision, result_obj,
                     attack_derived=attack_derived, target_derived=ai_target_derived, is_ranged=ai_is_ranged,
                     defer_damage=bool(achar))

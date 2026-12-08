@@ -249,6 +249,10 @@ async def apply_area_targets(db, *, pending, cast_state, caster,
                 sequence['object_results'] = [apply_shatter_object_damage(session, combat, snapshot,
                     damage=amount, application_id=f"area:{sequence['event_id']}:{snapshot['id']}")
                     for snapshot in plan['objects']]
+            if plan.get('fire_props'):
+                from services.combat_prop_service import ignite_fire_props
+                sequence['object_results'].extend(await ignite_fire_props(db, session, combat,
+                    plan['fire_props'], actor=caster if not isinstance(caster, dict) else None))
         sequence.update(phase='aftermath', index=0)
     while sequence['index'] < len(sequence['targets']):
         target_id = area_target(pending)

@@ -12,7 +12,7 @@ function IsoBattlefieldGrid({ scene, zoom, playerId, onActivate, onHover, onLeav
         '--iso-grid-rows': `repeat(${scene.viewHeight}, var(--combat-cell-size, 54px))`,
       }}>
         {scene.cells.map(cell => {
-          const { unit } = cell
+          const { unit, prop } = cell
           const classes = [
             'iso-cell', cell.isWall ? 'wall' : unit?.isTarget ? 'target' : cell.isHazard ? 'hazard' : cell.isObjective ? 'objective' : '',
             cell.detail?.terrain === 'difficult' && 'difficult', cell.isRoute && 'movement-route',
@@ -25,10 +25,12 @@ function IsoBattlefieldGrid({ scene, zoom, playerId, onActivate, onHover, onLeav
               interactive={cell.interactive} disabledReason={cell.disabledReason}
               title={cell.title} ariaLabel={cell.ariaLabel}
               onClick={() => onActivate(cell)} onMouseEnter={() => onHover(cell)} onMouseLeave={() => onLeave(cell)}>
+              {prop && <span className="battlefield-prop-mark" data-prop-state={prop.state}
+                data-selected={prop.isSelected} aria-hidden="true">{prop.symbol}<small>{prop.label}</small></span>}
               {unit
                 ? <IsoUnit ent={unit.entity} entId={unit.id} tokenLabel={unit.tokenLabel} playerId={playerId}
                     isCurTurn={unit.isCurTurn} isTarget={unit.isTarget} isHelpTarget={unit.canHelp} feedback={unit.feedback} />
-                : <TerrainMark terrain={cell.detail?.terrain || (cell.terrainKind !== 'floor' ? cell.terrainKind : '')} />}
+                : !prop && <TerrainMark terrain={cell.detail?.terrain || (cell.terrainKind !== 'floor' ? cell.terrainKind : '')} />}
             </IsoBattlefieldCell>
           )
         })}
@@ -58,12 +60,12 @@ function MovementPreview({ scene, picked, onConfirm, onCancel }) {
 
 export default function IsoBattlefield({
   renderer: Renderer = IsoBattlefieldGrid, rendererProps, zoom = 1, previewMovement = false,
-  onSelectTarget, onHelpTarget, onMoveTo, onAoeHover, onAoeLockCenter, ...props
+  onSelectTarget, onHelpTarget, onMoveTo, onAoeHover, onAoeLockCenter, onSelectProp, ...props
 }) {
   const [selectedMove, setSelectedMove] = useState(null)
   const [hoveredMove, setHoveredMove] = useState(null)
   const confirming = useRef(false)
-  const { currentTurnCharacterId, entityPositions, turnState, jumpMode, moveMode, playerId,
+  const { currentTurnCharacterId, entityPositions, turnState, jumpMode, moveMode, helpMode, playerId,
     aoePreview, aoeHover, aoeLockedCenter } = props
   useEffect(() => {
     setSelectedMove(null)
@@ -74,7 +76,11 @@ export default function IsoBattlefield({
   const hovered = hoveredMove?.context === movementContext ? hoveredMove : null
   const scene = buildCombatSceneViewModel(props, previewMovement && moveMode ? (picked || hovered) : null)
   const cancel = () => { setSelectedMove(null); setHoveredMove(null) }
-  const activate = (cell, unit = cell.unit) => {
+  const activate = (cell, unit = cell.unit, propHit = false) => {
+    if (cell.prop && !moveMode && !aoePreview && !helpMode && (!unit || propHit || cell.isWall) && onSelectProp) {
+      onSelectProp(cell.prop.id)
+      return
+    }
     if (cell.isWall || (!unit && (!cell.interactive || cell.disabledReason))) return
     if (unit) {
       if (unit.canHelp) onHelpTarget?.(unit.id, unit.entity)

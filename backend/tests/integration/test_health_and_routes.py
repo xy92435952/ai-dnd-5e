@@ -25,6 +25,12 @@ async def test_openapi_schema_served(client):
     assert "/health" in schema["paths"]
     assert "/game/sessions" in schema["paths"]
     assert "/game/combat/{session_id}" in schema["paths"]
+    for suffix, model in (('prop-interact', 'CombatPropRequest'), ('parley', 'CombatParleyRequest')):
+        route = schema['paths'][f'/game/combat/{{session_id}}/{suffix}']['post']
+        assert route['requestBody']['content']['application/json']['schema']['$ref'].endswith(model)
+    assert 'interactive_props' in schema['components']['schemas']['CombatStateResponse']['properties']
+    for model in ('AttackRollRequest', 'DamageRollRequest', 'CombatActionRequest'):
+        assert schema['components']['schemas'][model]['properties']['non_lethal']['type'] == 'boolean'
 
 
 async def test_spells_list_public(client):

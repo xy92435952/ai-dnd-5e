@@ -83,6 +83,7 @@ export function useCombatFlowHandlers({
     aoeLockedCenter,
     setMoveMode,
     isRanged,
+    nonLethal,
     selectedWeaponName,
     setHelpMode,
   } = targeting
@@ -216,6 +217,7 @@ export function useCombatFlowHandlers({
     playerId: actorId,
     selectedTarget,
     isRanged,
+    nonLethal,
     selectedWeaponName,
     combat,
     isProcessing,

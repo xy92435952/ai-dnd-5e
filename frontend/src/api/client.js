@@ -282,6 +282,8 @@ export const gameApi = {
       ...(combatId ? { combat_id: combatId } : {}),
       ...(expectedTurnToken ? { expected_turn_token: expectedTurnToken } : {}),
     }),
+  interactProp: (sessionId, intent) => api.post(`/game/combat/${sessionId}/prop-interact`, intent),
+  parley: (sessionId, intent) => api.post(`/game/combat/${sessionId}/parley`, intent),
   attackRoll: (sessionId, intent) =>
     api.post(`/game/combat/${sessionId}/attack-roll`, {
       request_id: intent.request_id,
@@ -292,13 +294,15 @@ export const gameApi = {
       action_type: intent.action_type || 'melee',
       is_offhand: Boolean(intent.is_offhand),
       ...(intent.use_war_magic ? { use_war_magic: true } : {}),
+      ...(intent.non_lethal ? { non_lethal: true } : {}),
       weapon_name: intent.weapon_name || null,
       use_lucky: Boolean(intent.use_lucky),
       use_bardic_inspiration: Boolean(intent.use_bardic_inspiration),
     }),
-  damageRoll: (sessionId, pendingAttackId) =>
+  damageRoll: (sessionId, pendingAttackId, options = {}) =>
     api.post(`/game/combat/${sessionId}/damage-roll`, {
       pending_attack_id: pendingAttackId,
+      ...(options.non_lethal ? { non_lethal: true } : {}),
     }),
   aiTurn:       (sessionId, expectedTurnToken = null, combatId = null) =>
     api.post(

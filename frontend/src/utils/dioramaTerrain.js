@@ -174,6 +174,58 @@ function addTerrainDecoration(group, cell, palette, theme, animated) {
   }
 }
 
+function addDioramaProp(tile, cell, animated) {
+  const prop = cell.prop
+  const group = new THREE.Group()
+  group.name = `interactive-prop-${prop.kind}`
+  group.userData = { propId: prop.id, gridKey: cell.key, state: prop.state }
+  const wood = standard('#684126', { roughness: .92 })
+  const brass = standard('#ba8646', { metalness: .58, roughness: .42 })
+  const iron = standard('#39343a', { metalness: .38, roughness: .54 })
+  const box = (name, material, size, position) => block(group, name, material, size, position)
+  const round = (name, material, top, base, height, y) =>
+    addDioramaMesh(group, name, new THREE.CylinderGeometry(top, base, height, 12), material, 0, y, 0)
+  if (prop.isSelected) surfaceRing(group, 'prop-selection-ring', '#ffdca0', .31, .37, .024, .88)
+
+  if (prop.state !== 'intact' && !(prop.kind === 'alarm_bell' && prop.state === 'triggered' && prop.hp_current > 0)) {
+    const material = prop.kind === 'barricade' || prop.kind === 'oil_barrel' ? wood : iron
+    const scrap = box('prop-debris', material, [.43, .09, .24], [.08, .065, .04])
+    scrap.rotation.y = .57
+  } else if (prop.kind === 'brazier') {
+    round('brazier-foot', iron, .12, .24, .13, .064)
+    round('brazier-bowl', iron, .29, .16, .20, .31)
+    const flame = standard('#e3a03c', { emissive: '#fa5b16', emissiveIntensity: .78, roughness: .8 })
+    addDioramaMesh(group, 'brazier-flame', new THREE.ConeGeometry(.16, .34, 7), flame, 0, .51, 0)
+    animated.push(flame)
+  } else if (prop.kind === 'chandelier') {
+    const height = Math.max(.30, (prop.z_ft - cell.elevationFt) * .056)
+    round('chandelier-chain', iron, .027, .027, .32, height + .32)
+    round('chandelier-frame', brass, .30, .25, .09, height)
+    for (let i = 0; i < 5; i += 1) {
+      const angle = i * Math.PI * .4
+      box('chandelier-candle', brass, [.055, .16, .055], [Math.cos(angle) * .24, height + .1, Math.sin(angle) * .24])
+    }
+  } else if (prop.kind === 'oil_barrel') {
+    round('barrel-oak', wood, .24, .22, .48, .24)
+    for (const y of [.1, .39]) round('barrel-hoop', iron, .253, .253, .055, y)
+    round('barrel-lid', brass, .21, .21, .017, .488)
+  } else if (prop.kind === 'barricade') {
+    for (const x of [-.24, .24]) {
+      box('barricade-stake', wood, [.11, .55, .12], [x, .27, 0]).rotation.z = -.18
+    }
+    box('barricade-rail', wood, [.75, .14, .13], [0, .26, 0])
+    box('barricade-crossbar', brass, [.68, .065, .09], [0, .38, .035]).rotation.z = .25
+  } else {
+    for (const x of [-.23, .23]) box('bell-post', wood, [.083, .61, .1], [x, .30, 0])
+    box('bell-frame', wood, [.59, .085, .11], [0, .62, 0])
+    round('alarm-bell', brass, .085, .19, .21, .425)
+    round('bell-clapper', brass, .043, .036, .105, .28)
+  }
+  const materials = new Set(group.children.map(child => child.material))
+  for (const material of [wood, brass, iron]) if (!materials.has(material)) material.dispose()
+  tile.add(group)
+}
+
 export function buildDioramaTerrain(scene, theme) {
   const board = new THREE.Group()
   const palette = DIORAMA_THEMES[theme] || DIORAMA_THEMES.dungeon
@@ -200,6 +252,7 @@ export function buildDioramaTerrain(scene, theme) {
     const tone = tileMaterials[Math.abs(cell.x * 13 + cell.y * 31) % tileMaterials.length]
     block(tile, 'stone-surface', tone, [.956, .034, .956], [0, -.012, 0])
     addTerrainDecoration(tile, cell, palette, board.userData.theme, animated)
+    if (cell.prop) addDioramaProp(tile, cell, animated)
   }
   // All materials, including a shade unused by a small viewport, belong to the board.
   board.userData.unusedMaterials = tileMaterials.filter(shade => !board.children.some(tile =>

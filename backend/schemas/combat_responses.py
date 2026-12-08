@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import Any, Optional, Literal
 
 from pydantic import BaseModel, ConfigDict
+from schemas.battlefield import InteractivePropView
 
 
 class SpellConsentResult(BaseModel):
@@ -62,6 +63,9 @@ class CombatActionResult(BaseModel):
     # 战斗结束信号
     combat_over: Optional[bool] = None
     outcome: Optional[str] = None             # "victory" | "defeat" | None
+    prop: InteractivePropView | None = None
+    encounter_result: dict[str, Any] | None = None
+    non_lethal: bool | None = None
     pending_save: bool = False
     pending_defense: bool = False
     pending_damage: bool = False
