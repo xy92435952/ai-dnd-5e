@@ -192,6 +192,8 @@ def refresh_exploration_action_receipt(session, receipt, *, dice, continued, nex
     if continued:
         response.update(player_choices=continued.player_choices, needs_check=continued.needs_check,
             combat_triggered=continued.combat_triggered)
+        if continued.skill_whispers:
+            response['skill_whispers'] = continued.skill_whispers
     mark_action_completed(session, key=origin['key'], fingerprint=origin['fingerprint'], response=response)
 
 
@@ -211,6 +213,8 @@ async def continue_exploration_consequences(applicator, session, *, prompt_id, n
                   if str(c.id) in row.character_ids and present_in_scene(c, session)]
     ar = ApplyResult()
     await _run(applicator, session, row, characters, ar)
+    from services.state_log_service import write_skill_whispers
+    await write_skill_whispers(applicator.db, ar)
     # Keep the original root narrative and actor identity; update actionable UI.
     last = dict((session.game_state or {}).get('last_turn') or {})
     last['player_choices'] = ar.player_choices
@@ -303,6 +307,8 @@ async def _run(applicator, session, row, characters, ar, *, completed_ai_turns=N
             ar.player_choices = deepcopy(payload.get('player_choices', []))
             ar.needs_check = deepcopy(payload.get('needs_check', {'required': False}))
             await applicator._finish_state_delta(session, payload, characters, None, ar)
+            if not ar.needs_check.get('required'):
+                await applicator._settle_skill_whispers(session, payload, characters, ar)
         else:
             raise HTTPException(409, '探索后果版本不受支持，请先修复存档')
         if kind in {'trap_trigger', 'trap_attack', 'trap_disarm'}:

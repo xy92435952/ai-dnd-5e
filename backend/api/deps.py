@@ -275,11 +275,15 @@ def serialize_log(log: GameLog) -> dict:
 
 def can_user_see_log(log: GameLog, user_id: Optional[str]) -> bool:
     """Return whether a multiplayer user can see this persisted log entry."""
-    visibility = log.visibility or {}
-    visible_to = visibility.get("visible_to_user_ids") or []
-    if not visible_to:
-        return True
-    return bool(user_id and user_id in visible_to)
+    return can_user_see_log_visibility(log.visibility, user_id)
+
+
+def can_user_see_log_visibility(visibility: dict | None, user_id: Optional[str]) -> bool:
+    visibility = visibility or {}
+    visible_to = visibility.get('visible_to_user_ids') or []
+    if visibility.get('scope') == 'private' or visible_to:
+        return bool(user_id and user_id in visible_to)
+    return True
 
 
 # ── 多人联机：权限校验 + 广播辅助 ───────────────────

@@ -14,7 +14,7 @@ from fastapi import APIRouter
 from api.game_routes import actions, campaign, checks, controllers, encounters, exploration_reactions, loot, sessions, long_casting
 from api.game_routes import exploration_approach, exploration_narrative_cantrips, exploration_sleep
 from api.game_routes import banishment_returns
-from api.game_routes import banishment_site_review
+from api.game_routes import banishment_site_review, whispers
 from schemas.game_requests import (
     AITakeoverRequest,
     ClaimLootRequest,
@@ -43,6 +43,7 @@ from services.game_opening_service import generate_opening as _generate_opening
 
 router = APIRouter()
 router.include_router(sessions.router)
+router.include_router(whispers.router)
 router.include_router(actions.router)
 router.include_router(checks.router)
 router.include_router(campaign.router)

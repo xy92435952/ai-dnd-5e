@@ -47,13 +47,15 @@ def test_live_prompt_uses_current_viewer_and_does_not_expose_another_players_cho
     assert project_saved_exploration_response(session, response, viewer_user_id='guest')['exploration_reaction_prompt']['id'] == 'b'
 
 
-def test_action_record_uses_its_author_and_returns_detached_data():
+def test_action_record_uses_current_viewer_and_returns_detached_data():
     session = setup_chain(chain={}, live='a', viewer='guest')
     session.game_state = {**session.game_state, 'action_idempotency': {'root': {
         'status': 'completed', 'fingerprint': 'same', 'user_id': 'host',
         'response': {'narrative': 'original', 'exploration_reaction_prompt': {'id': 'a'}}}}}
-    result = get_cached_action_response(session, key='root', fingerprint='same')
+    result = get_cached_action_response(session, key='root', fingerprint='same', viewer_user_id='host')
     assert result['exploration_reaction_prompt'] is None
+    guest = get_cached_action_response(session, key='root', fingerprint='same', viewer_user_id='guest')
+    assert guest['exploration_reaction_prompt']['id'] == 'a'
     result['narrative'] = 'modified'
     assert session.game_state['action_idempotency']['root']['response']['narrative'] == 'original'
 

@@ -2308,6 +2308,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/game/sessions/{session_id}/whispers/{log_id}/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Share Whisper */
+        post: operations["share_whisper_game_sessions__session_id__whispers__log_id__share_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/game/skill-check": {
         parameters: {
             query?: never;
@@ -6359,6 +6376,32 @@ export interface components {
             /** Request Id */
             request_id?: string | null;
         };
+        /** PassiveWhisperResult */
+        PassiveWhisperResult: {
+            /** Character Id */
+            character_id: string;
+            /** Character Name */
+            character_name: string;
+            /**
+             * Kind
+             * @default passive_whisper
+             * @constant
+             */
+            kind: "passive_whisper";
+            /** Passive Score */
+            passive_score: number;
+            /** Shared */
+            shared: boolean;
+            /** Shared By User Id */
+            shared_by_user_id?: string | null;
+            /**
+             * Skill
+             * @enum {string}
+             */
+            skill: "insight" | "perception" | "investigation" | "arcana" | "religion" | "history" | "nature" | "survival" | "medicine";
+            /** Skill Label */
+            skill_label: string;
+        };
         /** PendingActivityCommand */
         PendingActivityCommand: {
             activity: components["schemas"]["ExplorationActivitySummary"];
@@ -6458,6 +6501,8 @@ export interface components {
              * @default false
              */
             retryable: boolean;
+            /** Skill Whispers */
+            skill_whispers?: components["schemas"]["SkillWhisperView"][];
             /**
              * Table Decision
              * @default {}
@@ -7141,6 +7186,8 @@ export interface components {
              * @default 0
              */
             session_revision: number;
+            /** Skill Whispers */
+            skill_whispers?: components["schemas"]["SkillWhisperView"][];
         } & {
             [key: string]: unknown;
         };
@@ -7205,6 +7252,12 @@ export interface components {
              * @default true
              */
             ready: boolean;
+        };
+        /** ShareWhisperResponse */
+        ShareWhisperResponse: {
+            log: components["schemas"]["SkillWhisperView"];
+            /** Session Revision */
+            session_revision: number;
         };
         /** SiteOccupant */
         SiteOccupant: {
@@ -7416,6 +7469,32 @@ export interface components {
             total: number;
         } & {
             [key: string]: unknown;
+        };
+        /** SkillWhisperView */
+        SkillWhisperView: {
+            /** Content */
+            content: string;
+            /** Created At */
+            created_at?: string | null;
+            dice_result: components["schemas"]["PassiveWhisperResult"];
+            /** Id */
+            id: string;
+            /**
+             * Log Type
+             * @default skill_whisper
+             * @constant
+             */
+            log_type: "skill_whisper";
+            /**
+             * Role
+             * @default whisper
+             * @constant
+             */
+            role: "whisper";
+            /** Visibility */
+            visibility: {
+                [key: string]: unknown;
+            };
         };
         /** SmiteRequest */
         SmiteRequest: {
@@ -12527,6 +12606,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExplorationSleepView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    share_whisper_game_sessions__session_id__whispers__log_id__share_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                log_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareWhisperResponse"];
                 };
             };
             /** @description Validation Error */

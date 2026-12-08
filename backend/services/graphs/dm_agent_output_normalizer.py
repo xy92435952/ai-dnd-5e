@@ -9,6 +9,7 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage
 from services.campaign_delta import normalize_campaign_delta
+from schemas.passive_whispers import normalize_skill_whispers
 
 logger = logging.getLogger(__name__)
 
@@ -146,6 +147,8 @@ def normalize_dm_output(raw: str, player_action: str) -> tuple[dict, str, list]:
         data.setdefault("campaign_delta", {})
 
         data["state_delta"] = _normalize_state_delta(data["state_delta"])
+        if 'skill_whispers' in data:
+            data['skill_whispers'] = normalize_skill_whispers(data['skill_whispers'])
         data["ai_turns"] = _normalize_ai_turns(data.get("ai_turns", []))
         data["needs_check"] = normalize_needs_check(data.get("needs_check", {"required": False}))
         data["player_choices"] = normalize_player_choices(data.get("player_choices", []), data["needs_check"])

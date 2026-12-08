@@ -161,6 +161,7 @@ export const gameApi = {
   pendingWorldReturnSite: worldSiteCommands.pending,
   // 会话管理
   createSession:  (data) => api.post('/game/sessions', data),
+  shareWhisper: (sessionId, logId) => api.post(`/game/sessions/${sessionId}/whispers/${logId}/share`),
 
   /** @returns {Promise<SessionListItem[]>} */
   listSessions:   () => api.get('/game/sessions'),

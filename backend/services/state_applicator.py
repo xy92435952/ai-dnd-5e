@@ -268,6 +268,13 @@ class StateApplicator:
 
         return ar
 
+    async def _settle_skill_whispers(self, session, data, characters, ar):
+        from services.passive_whisper_service import settle_passive_whispers
+
+        ar.pending_whisper_logs = await settle_passive_whispers(self.db, session, characters,
+            await self._get_session_module_content(session), data.get('skill_whispers') or [],
+            action_visibility=data.get('visibility') if isinstance(data.get('visibility'), dict) else None)
+
     async def _finish_state_delta(self, session, data, characters, combat_state, ar):
         delta = data.get("state_delta", {})
         # ── 位置变化（自然语言战斗中的移动）──

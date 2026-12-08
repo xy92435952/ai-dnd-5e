@@ -16,6 +16,7 @@ export default function AdventureSpeakerStage({ stageFocus, onSelectFocus }) {
         <div
           className="v2-speaker-portrait-stage"
           data-tone={speaker.tone || 'neutral'}
+          data-aura={speaker.tone || 'neutral'}
           aria-label={`当前焦点人物 ${speaker.name}`}
         >
           <div className="v2-speaker-stance-crown">{speaker.crownLabel}</div>

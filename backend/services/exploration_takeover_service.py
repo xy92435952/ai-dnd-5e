@@ -178,7 +178,8 @@ async def execute_takeover(*, db, session, user_id, request):
                 rows = await db.execute(select(GameLog).where(GameLog.session_id == session.id)
                                          .order_by(GameLog.created_at.desc()).limit(20))
                 recent = [log.content for log in reversed(list(rows.scalars().all()))
-                          if can_user_see_log(log, turn_user_id)]
+                          if can_user_see_log(log, turn_user_id)
+                          and (log.role != 'whisper' or can_user_see_log(log, None))]
                 action_text = await langgraph_client.generate_takeover_action(
                     character=char_brief(character), scene=session.current_scene or "", recent_logs=recent,
                 )

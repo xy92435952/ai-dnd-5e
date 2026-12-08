@@ -99,6 +99,8 @@ async def test_import_create_rest_and_earned_progression(client, db_session, sam
     package = json.loads(PACKAGE.read_text(encoding="utf-8"))
     package["content"]["scenes"][0]["visual"] = {"asset_id": "harbor-v1"}
     package["content"]["scenes"][1]["visual"] = {"asset_id": "cave-v1"}
+    hidden_clue = {"id": "seal", "skill": "arcana", "dc": 14, "content": "A hidden glyph on the seal."}
+    package["content"]["scenes"][0]["passive_whispers"] = [hidden_clue]
     imported = await upload(client, sample_user, json.dumps(package).encode())
     assert imported.status_code == 200, imported.text
     assert imported.json()["status"] == "done"
@@ -108,6 +110,8 @@ async def test_import_create_rest_and_earned_progression(client, db_session, sam
     assert module.parsed_content["gameplay_world"]["events"]["fog-arrives"]["due_minute"] == 30
     upload_env[1].assert_not_called()
     rag_uploader.upload_module_chunks.assert_awaited_once()
+    assert module.parsed_content["scenes"][0]["passive_whispers"] == [hidden_clue]
+    assert hidden_clue["content"] not in json.dumps(rag_uploader.upload_module_chunks.await_args.args[1])
     detail = await client.get(f"/modules/{module_id}", headers=auth(sample_user))
     assert detail.json()["level_max"] == 2
     created = await client.post("/game/sessions", headers=auth(sample_user), json={

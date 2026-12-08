@@ -10461,6 +10461,72 @@
         "title": "PactTomeReplacementRequest",
         "type": "object"
       },
+      "PassiveWhisperResult": {
+        "properties": {
+          "character_id": {
+            "title": "Character Id",
+            "type": "string"
+          },
+          "character_name": {
+            "title": "Character Name",
+            "type": "string"
+          },
+          "kind": {
+            "const": "passive_whisper",
+            "default": "passive_whisper",
+            "title": "Kind",
+            "type": "string"
+          },
+          "passive_score": {
+            "title": "Passive Score",
+            "type": "integer"
+          },
+          "shared": {
+            "title": "Shared",
+            "type": "boolean"
+          },
+          "shared_by_user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shared By User Id"
+          },
+          "skill": {
+            "enum": [
+              "insight",
+              "perception",
+              "investigation",
+              "arcana",
+              "religion",
+              "history",
+              "nature",
+              "survival",
+              "medicine"
+            ],
+            "title": "Skill",
+            "type": "string"
+          },
+          "skill_label": {
+            "title": "Skill Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "skill",
+          "skill_label",
+          "passive_score",
+          "character_id",
+          "character_name",
+          "shared"
+        ],
+        "title": "PassiveWhisperResult",
+        "type": "object"
+      },
       "PendingActivityCommand": {
         "properties": {
           "activity": {
@@ -10690,6 +10756,13 @@
             "default": false,
             "title": "Retryable",
             "type": "boolean"
+          },
+          "skill_whispers": {
+            "items": {
+              "$ref": "#/components/schemas/SkillWhisperView"
+            },
+            "title": "Skill Whispers",
+            "type": "array"
           },
           "table_decision": {
             "additionalProperties": true,
@@ -12703,6 +12776,13 @@
             "default": 0,
             "title": "Session Revision",
             "type": "integer"
+          },
+          "skill_whispers": {
+            "items": {
+              "$ref": "#/components/schemas/SkillWhisperView"
+            },
+            "title": "Skill Whispers",
+            "type": "array"
           }
         },
         "required": [
@@ -12896,6 +12976,23 @@
           }
         },
         "title": "SetStartReadyRequest",
+        "type": "object"
+      },
+      "ShareWhisperResponse": {
+        "properties": {
+          "log": {
+            "$ref": "#/components/schemas/SkillWhisperView"
+          },
+          "session_revision": {
+            "title": "Session Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "log",
+          "session_revision"
+        ],
+        "title": "ShareWhisperResponse",
         "type": "object"
       },
       "SiteOccupant": {
@@ -13415,6 +13512,57 @@
           "success"
         ],
         "title": "SkillCheckResult",
+        "type": "object"
+      },
+      "SkillWhisperView": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "dice_result": {
+            "$ref": "#/components/schemas/PassiveWhisperResult"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "log_type": {
+            "const": "skill_whisper",
+            "default": "skill_whisper",
+            "title": "Log Type",
+            "type": "string"
+          },
+          "role": {
+            "const": "whisper",
+            "default": "whisper",
+            "title": "Role",
+            "type": "string"
+          },
+          "visibility": {
+            "additionalProperties": true,
+            "title": "Visibility",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "content",
+          "visibility",
+          "dice_result"
+        ],
+        "title": "SkillWhisperView",
         "type": "object"
       },
       "SmiteRequest": {
@@ -22143,6 +22291,57 @@
           }
         },
         "summary": "Get Sleep Aim",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/sessions/{session_id}/whispers/{log_id}/share": {
+      "post": {
+        "operationId": "share_whisper_game_sessions__session_id__whispers__log_id__share_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "log_id",
+            "required": true,
+            "schema": {
+              "title": "Log Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareWhisperResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Share Whisper",
         "tags": [
           "game"
         ]

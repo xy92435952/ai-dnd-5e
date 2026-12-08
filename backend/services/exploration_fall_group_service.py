@@ -367,7 +367,8 @@ async def resolve_feather_fall_group_reaction(db, session, reactor, pending, req
         'exploration_reaction_prompt': deepcopy(current), 'player_choices': continued.player_choices if continued else [],
         'needs_check': {'required': False}, 'combat_triggered': bool(continued and continued.combat_triggered),
         'pending_damage': frame['phase'] in {'saves', 'choice', 'counterspell'},
-        'pending_concentration': bool(current and current.get('save_kind') == 'concentration')}
+        'pending_concentration': bool(current and current.get('save_kind') == 'concentration'),
+        **({'skill_whispers': continued.skill_whispers} if continued and continued.skill_whispers else {})}
     db.add(GameLog(session_id=session.id, role='system', log_type='narrative', content=narrative,
         dice_result={'type': 'feather_fall_group', 'target_results': results,
                      'feather_fall': deepcopy(reaction_effect), 'dice_display': ar.dice_display}))
@@ -408,6 +409,8 @@ async def resolve_feather_fall_group_reaction(db, session, reactor, pending, req
         await before_commit(projected)
     revision = await commit_revisioned(db, session, session_changed=True, combat_changed=response['combat_triggered'])
     if session.is_multiplayer:
+        from services.passive_whisper_service import notify_passive_whisper_recipients
+        await notify_passive_whisper_recipients(session, response.get('skill_whispers', []), actor_user_id=user_id)
         from api.game_routes.exploration_reactions import _broadcast_exploration_reaction_result
         await _broadcast_exploration_reaction_result(db=db, session=session, actor_user_id=user_id,
             next_user=next_user, session_revision=revision.session_revision, narrative=narrative,

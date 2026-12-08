@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import json
 from typing import Any
+from schemas.passive_whispers import normalize_skill_whispers
 from services.narrated_memory import ground_npc_updates
 
 
@@ -182,6 +183,9 @@ def validate_dm_output_adjudication(data: dict, state: dict | None = None) -> tu
         data["state_delta"] = delta
 
     needs_check = data.get("needs_check") if isinstance(data.get("needs_check"), dict) else {}
+    if 'skill_whispers' in data:
+        data['skill_whispers'] = ([] if needs_check.get('required') or state.get('combat_active')
+                                  else normalize_skill_whispers(data['skill_whispers']))
     # Spell executors and the explicit end-concentration command own casts.
     # A narration (including an AI companion's sub-delta) cannot mint, replace,
     # or close a paid spell merely by writing its display name.

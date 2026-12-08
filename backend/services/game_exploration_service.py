@@ -235,6 +235,7 @@ async def apply_exploration_output(*, db, session, module, characters, actor, ac
             viewer_user_id=actor_user_id,
         ),
         "errors": applied.errors,
+        "skill_whispers": applied.skill_whispers,
     }
     if applied.feather_fall_expiration_results:
         response['feather_fall_expiration_results'] = applied.feather_fall_expiration_results
@@ -254,6 +255,8 @@ async def apply_exploration_output(*, db, session, module, characters, actor, ac
         await after_commit()
 
     if session.is_multiplayer:
+        from services.passive_whisper_service import notify_passive_whisper_recipients
+        await notify_passive_whisper_recipients(session, applied.skill_whispers, actor_user_id=actor_user_id)
         await _broadcast_exploration_result(
             db=db,
             session=session,
@@ -265,7 +268,8 @@ async def apply_exploration_output(*, db, session, module, characters, actor, ac
             next_speaker_user_id=next_speaker_user_id,
         )
 
-    return response
+    from services.exploration_reaction_service import project_exploration_logs
+    return project_exploration_logs(response, viewer_user_id=actor_user_id)
 
 
 def _attach_multiplayer_table_metadata(

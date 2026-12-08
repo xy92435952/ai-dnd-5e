@@ -6,6 +6,7 @@ from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
 
+from schemas.passive_whispers import SKILL_LABELS
 from services.armor_proficiency_service import armor_roll_context
 from services.combat_damage_origin_service import damage_origin_fields, magical_origin
 from services.combat_damage_service import normalize_damage_type
@@ -16,6 +17,9 @@ from services.feather_fall_service import (
     resolve_feather_fall_reaction,
 )
 from services.feat_effect_service import get_feat_list_effect_value
+from services.dnd_character_rules import ability_modifier, proficiency_bonus
+from services.dnd_data import SKILL_ABILITY_MAP
+from services.skill_names import normalize_skill_name
 
 
 SKILL_ALIASES = {
@@ -32,12 +36,6 @@ SKILL_ALIASES = {
     "\u6f5c\u884c": "stealth",
 }
 
-
-PASSIVE_SKILL_ABILITIES = {
-    "perception": "wis",
-    "investigation": "int",
-    "stealth": "dex",
-}
 
 LIGHT_LEVEL_ALIASES = {
     "bright": "bright",
@@ -98,26 +96,35 @@ CONDITION_ALIASES = {
 
 
 def passive_score(character: dict[str, Any] | object, skill: str = "perception") -> int:
-    """Return 10 + relevant modifier + proficiency for a passive exploration skill."""
+    """Use the character sheet to resolve a passive skill without rolling."""
     skill_key = _normalize_skill(skill)
-    derived = _read_mapping(character, "derived")
-    ability = PASSIVE_SKILL_ABILITIES.get(skill_key, "wis")
-    mods = dict(derived.get("ability_modifiers") or _read_mapping(character, "ability_modifiers"))
-    score = 10 + _as_int(mods.get(ability), 0)
+    canonical = normalize_skill_name(skill_key)
+    derived = _read_mapping(character, 'derived')
+    ability = SKILL_ABILITY_MAP.get(canonical, 'wis')
+    mods = derived.get('ability_modifiers') or _read_mapping(character, 'ability_modifiers')
+    scores = _read_mapping(character, 'ability_scores') or derived.get('ability_scores') or {}
+    mod = _as_int(mods.get(ability), ability_modifier(_as_int(scores.get(ability), 10)))
+    prof = _as_int(derived.get('proficiency_bonus', _read_attr(character, 'proficiency_bonus', None)),
+                   proficiency_bonus(max(1, _as_int(_read_attr(character, 'level', 1), 1))))
+    proficient = canonical in _normalize_skill_names(_read_list(character, 'proficient_skills'))
+    expertise = set()
+    for key in ('expertise_skills', 'skill_expertise', 'expertise'):
+        names = derived.get(key, _read_attr(character, key, None))
+        if isinstance(names, dict):
+            names = [name for name, enabled in names.items() if enabled]
+        if isinstance(names, list):
+            expertise.update(_normalize_skill_names(names))
 
-    prof = _as_int(
-        derived.get("proficiency_bonus", _read_attr(character, "proficiency_bonus", 2)),
-        2,
-    )
-    proficient_skills = _normalize_skill_names(_read_list(character, "proficient_skills"))
-    if skill_key in proficient_skills:
-        score += prof
-
-    feats = _read_list(character, "feats")
-    if skill_key in {"perception", "investigation"}:
-        effect_key = f"passive_{skill_key}_bonus"
-        score += _as_int(get_feat_list_effect_value(feats, "Observant", effect_key, 0), 0)
-    return score
+    english = next((key for key, label in SKILL_LABELS.items() if normalize_skill_name(label) == canonical), skill_key)
+    effect_key = f'passive_{english}_bonus'
+    bonuses = derived.get('passive_bonuses', derived.get('passive_bonus'))
+    bonus = next((value for name, value in bonuses.items()
+                  if normalize_skill_name(_normalize_skill(name)) == canonical), None) if isinstance(bonuses, dict) else None
+    if bonus is None:
+        bonus = derived.get(effect_key, _read_attr(character, effect_key, None))
+    if bonus is None and english in {'perception', 'investigation'}:
+        bonus = get_feat_list_effect_value(_read_list(character, 'feats'), 'Observant', effect_key, 0)
+    return 10 + mod + prof * (proficient + (canonical in expertise)) + _as_int(bonus, 0)
 
 
 def passive_perception(character: dict[str, Any] | object) -> int:
@@ -840,7 +847,7 @@ def _has_condition(character: dict[str, Any] | object | None, condition: str) ->
 def _normalize_skill_names(values: list[Any]) -> set[str]:
     return {
         normalized
-        for normalized in (_normalize_skill(value) for value in values)
+        for normalized in (normalize_skill_name(_normalize_skill(value)) for value in values)
         if normalized
     }
 

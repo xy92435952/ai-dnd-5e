@@ -63,7 +63,8 @@ describe('CombatHudPortrait', () => {
     expect(screen.queryByText('Host Hero')).toBeNull()
     expect(within(portrait).getByRole('meter', { name: '生命值 3/10' })).toHaveAttribute('aria-valuenow', '3')
     expect(within(portrait).getByText('/ 10', { exact: false })).toBeTruthy()
-    expect(within(portrait).getByText('17')).toBeTruthy()
+    const combatStats = within(portrait).getByRole('list', { name: '角色战斗数据' })
+    expect(within(combatStats).getByText(/^AC/)).toHaveTextContent('AC 17')
   })
 
   it('shows readable movement and equipped weapon resource summary', () => {

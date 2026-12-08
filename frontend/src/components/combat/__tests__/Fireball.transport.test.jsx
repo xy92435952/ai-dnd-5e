@@ -60,9 +60,11 @@ it('locks a requested Fireball point independently of its moving Ready trigger a
   fireEvent.click(screen.getByRole('button', { name: '施放【火球术】' }))
   expect(cast).toHaveBeenCalledWith(candidateSpell, 3, { aoe_center: '5_6' })
   view.unmount()
-  const other = { ...candidateSpell, name: '睡眠', name_en: 'Sleep', hp_pool_dice: '5d8' }
-  render(<Dialog value={other} point="7_5" />)
-  expect(await screen.findByRole('button', { name: '准备【睡眠】' })).toBeDisabled()
+  const unsupportedArea = { name: '油腻术', name_en: 'Grease', level: 1, type: 'control',
+    casting_time: 'action', range: 60, aoe: true }
+  render(<Dialog value={unsupportedArea} point="7_5" />)
+  expect(await screen.findByRole('button', { name: '准备【油腻术】' })).toBeDisabled()
+  expect(screen.getByLabelText('准备所选法术')).toHaveTextContent('当前准备法术使用单个触发目标')
 })
 
 it('recovers the same paid-intent Ready point and trigger through modal page check and HTTP serializer', async () => {

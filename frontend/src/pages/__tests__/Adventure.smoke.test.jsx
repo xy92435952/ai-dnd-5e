@@ -86,6 +86,7 @@ vi.mock('../../api/client', () => ({
     explorationColorSprayView: vi.fn().mockResolvedValue({ slot_levels: [] }),
     pendingExplorationColorSpray: vi.fn().mockReturnValue(false),
     getSession: getSessionMock,
+    shareWhisper: vi.fn(),
     useExplorationReaction: explorationReactionMock,
     pendingAction: pendingActionMock,
     retryableAction: retryableActionMock,
@@ -195,6 +196,35 @@ describe('Adventure render smoke', () => {
       success: false,
       proficient: false,
     })
+  })
+
+  it('lets a multiplayer recipient focus and reveal a private whisper', async () => {
+    const hero = { id: 'hero', name: '伊莉丝', hp_current: 12, hp_max: 12, char_class: 'Rogue' }
+    const entry = { id: 'whisper-1', role: 'whisper', log_type: 'skill_whisper', content: '壁画内藏一道狭缝。',
+      visibility: { scope: 'private', visible_to_user_ids: ['me'] },
+      dice_result: { character_id: hero.id, character_name: hero.name, skill_label: '察觉', passive_score: 16 } }
+    const initial = { ...sessionFixture, is_multiplayer: true, session_revision: 7,
+      player: hero, controlled_character_ids: [hero.id], logs: [
+        { id: 'dm-1', role: 'dm', log_type: 'narrative', content: '你走到壁画前。' }, entry,
+      ] }
+    const shared = { ...entry, visibility: { scope: 'party', shared_by_user_id: 'me' },
+      dice_result: { ...entry.dice_result, shared: true } }
+    getSessionMock.mockResolvedValue(initial)
+    roomsGetMock.mockResolvedValue({ is_multiplayer: true, host_user_id: 'me', session_revision: 7, members: [] })
+    gameApi.shareWhisper.mockImplementation(async () => {
+      getSessionMock.mockResolvedValue({ ...initial, session_revision: 8, logs: [initial.logs[0], shared] })
+      return { log: shared, session_revision: 8 }
+    })
+    render(<MemoryRouter initialEntries={['/adventure/sess-1']}><Routes>
+      <Route path="/adventure/:sessionId" element={<Adventure />} />
+    </Routes></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', { name: '✦ [察觉 · 伊莉丝 被动 16]' }))
+    expect(screen.getByLabelText('当前焦点人物 伊莉丝')).toHaveAttribute('data-aura', 'whisper')
+    fireEvent.click(screen.getByRole('button', { name: '向队友透露这条直觉' }))
+    expect(await screen.findByText('已向全队透露')).toBeInTheDocument()
+    expect(gameApi.shareWhisper).toHaveBeenCalledExactlyOnceWith('sess-1', 'whisper-1')
+    expect(screen.queryByRole('button', { name: '向队友透露这条直觉' })).not.toBeInTheDocument()
+    cleanup()
   })
 
   it('offers explicit AI exit recovery in adventure without submitting on mount', async () => {

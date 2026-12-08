@@ -382,6 +382,7 @@ async def resolve_pending_exploration_choice(db, session, reactor, target, pendi
         **({'pending_damage': True} if fall_waiting or trap_shield and result.get('next_prompt') else {}),
         **({'feather_fall_expiration_results': advanced['target_results']} if exit_origin or narrative_exit else {}),
         "errors": [],
+        **({'skill_whispers': continued.skill_whispers} if continued and continued.skill_whispers else {}),
     }
     if narrative_receipt:
         _refresh_narrative_landing_receipt(session, narrative_exit['receipt'], narrative_receipt, response)
@@ -445,6 +446,8 @@ async def resolve_pending_exploration_choice(db, session, reactor, target, pendi
     )
 
     if session.is_multiplayer:
+        from services.passive_whisper_service import notify_passive_whisper_recipients
+        await notify_passive_whisper_recipients(session, response.get('skill_whispers', []), actor_user_id=user_id)
         await _broadcast_exploration_reaction_result(
             db=db,
             session=session,

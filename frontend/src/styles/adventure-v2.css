@@ -65,6 +65,24 @@
   --v2-aura-badge-bg: linear-gradient(180deg, #471319, #26090d);
 }
 
+.v2-speaker-portrait-stage[data-aura="whisper"] {
+  --v2-aura-solid: #9d7bff;
+  --v2-aura-strong: rgba(139, 92, 246, 0.74);
+  --v2-aura-soft: rgba(139, 92, 246, 0.42);
+  --v2-aura-inner: rgba(196, 181, 253, 0.40);
+  --v2-aura-badge-bg: linear-gradient(180deg, #31204f, #1b1331);
+}
+
+.v2-speaker-portrait-stage[data-aura="whisper"] .v2-speaker-stance-crown {
+  color: #c4b5fd;
+}
+
+.v2-focus-pill[data-tone="whisper"].active {
+  color: #c4b5fd;
+  border-color: #9d7bff;
+  box-shadow: 0 0 12px rgba(139, 92, 246, 0.42);
+}
+
 .v2-speaker-portrait-stage::before {
   content: '';
   position: absolute;
@@ -252,6 +270,63 @@
   border-left-color: #ff5c66;
   background: linear-gradient(90deg, rgba(244, 68, 80, 0.20) 0%, rgba(244, 68, 80, 0.04) 75%, transparent 100%) !important;
   box-shadow: -6px 0 24px -4px rgba(244, 68, 80, 0.70);
+}
+
+.dialogue-log-item[data-speaker-tone="whisper"] {
+  border-left-color: rgba(139, 92, 246, 0.62);
+  background: linear-gradient(105deg, rgba(56, 34, 101, 0.50), rgba(27, 20, 45, 0.25));
+}
+
+.dialogue-log-item[data-speaker-tone="whisper"].v2-speaker-focused {
+  border-left-color: #9d7bff;
+  background: linear-gradient(90deg, rgba(139, 92, 246, 0.24), rgba(139, 92, 246, 0.06)) !important;
+  box-shadow: -6px 0 24px -4px rgba(139, 92, 246, 0.64);
+}
+
+.dialogue-whisper-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 11px;
+  color: #c4b5fd;
+}
+
+.dialogue-whisper-focus {
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  text-align: start;
+  cursor: pointer;
+}
+
+.dialogue-log-line-whisper {
+  color: #e7deff;
+  font-family: var(--font-display, Georgia, serif);
+  font-style: italic;
+  margin: 7px 0 0;
+}
+
+.dialogue-whisper-share {
+  display: block;
+  margin: 9px 0 0 auto;
+  padding: 6px 12px;
+  color: #e7deff;
+  background: rgba(57, 34, 101, 0.48);
+  border: 1px solid rgba(157, 123, 255, 0.72);
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.dialogue-whisper-share:hover:not(:disabled),
+.dialogue-whisper-share:focus-visible {
+  background: rgba(89, 53, 154, 0.64);
+  box-shadow: 0 0 13px rgba(139, 92, 246, 0.32);
+}
+
+.dialogue-whisper-share:disabled {
+  opacity: 0.65;
+  cursor: wait;
 }
 
 /* 全面消除剧场演出气泡的旧暖棕底与合成中文斜体 */

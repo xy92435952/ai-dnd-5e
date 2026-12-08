@@ -124,7 +124,7 @@ def project_saved_exploration_response(session, response, *, viewer_user_id):
     never be inserted into an old response, even when it belongs to this user.
     Reading a receipt neither resolves a choice nor advances the world.
     """
-    projected = deepcopy(response)
+    projected = project_exploration_logs(deepcopy(response), viewer_user_id=viewer_user_id)
     if 'exploration_reaction_prompt' not in projected:
         return projected
     expected = projected.get('exploration_reaction_prompt')
@@ -146,6 +146,19 @@ def project_saved_exploration_response(session, response, *, viewer_user_id):
             break
     projected['exploration_reaction_prompt'] = project_exploration_reaction_prompt(
         live, viewer_user_id=viewer_user_id)
+    return projected
+
+
+def project_exploration_logs(response, *, viewer_user_id):
+    from api.deps import can_user_see_log_visibility
+
+    if not isinstance(response, dict):
+        return response
+    projected = dict(response)
+    for field in ('logs', 'skill_whispers'):
+        if isinstance(projected.get(field), list):
+            projected[field] = [entry for entry in projected[field]
+                if isinstance(entry, dict) and can_user_see_log_visibility(entry.get('visibility'), viewer_user_id)]
     return projected
 
 

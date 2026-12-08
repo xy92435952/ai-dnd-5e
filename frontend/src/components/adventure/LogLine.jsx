@@ -5,6 +5,7 @@
  *
  * 从 Adventure.jsx 抽出，extractNarrative 用于兼容历史 JSON 格式 log。
  */
+import { useRef, useState } from 'react'
 import { extractNarrative } from '../../utils/dialogue'
 import { renderLightMarkdown } from '../../utils/markdown'
 import { presentAdventureLog } from '../../utils/adventureLogPresentation'
@@ -17,8 +18,8 @@ function visibilityLabel(visibility) {
   return ''
 }
 
-function VisibilityBadge({ visibility }) {
-  const label = visibilityLabel(visibility)
+function VisibilityBadge({ visibility, shared = false }) {
+  const label = visibilityLabel(visibility) || (shared ? '已向全队透露' : '')
   if (!label) return null
   return (
     <span className={`dialogue-log-visibility ${visibility?.scope || 'party'}`}>
@@ -34,7 +35,9 @@ function LogShell({ role, entryRole, speakerTone, speakerFocused, onFocusSpeaker
       data-speaker-tone={speakerTone || undefined}
       role="listitem"
       aria-label={`日志 ${entryRole}`}
-      onClick={onFocusSpeaker || undefined}
+      onClick={onFocusSpeaker ? event => {
+        if (!event.target.closest('button[data-whisper-share]')) onFocusSpeaker()
+      } : undefined}
     >
       {children}
     </div>
@@ -47,10 +50,13 @@ export default function LogLine({
   partyCharacters = [],
   activeSpeakerKey = '',
   onFocusSpeaker = null,
+  onShareWhisper = null,
 }) {
+  const [sharing, setSharing] = useState(false)
+  const sharingRef = useRef(false)
   const role = entry.role
   const txt = presentAdventureLog(extractNarrative(entry.content), role)
-  const detectedSpeaker = (people.length > 0 || partyCharacters.length > 0 || role === 'dm' || role === 'companion')
+  const detectedSpeaker = (people.length > 0 || partyCharacters.length > 0 || role === 'dm' || role === 'companion' || role === 'whisper')
     ? detectLogSpeaker({ entry, people, partyCharacters })
     : null
   const speakerFocused = Boolean(detectedSpeaker && activeSpeakerKey && detectedSpeaker.key === activeSpeakerKey)
@@ -58,6 +64,39 @@ export default function LogLine({
     ? () => onFocusSpeaker(detectedSpeaker.key)
     : null
 
+  if (role === 'whisper') {
+    const { skill_label: skill, character_name: character, passive_score: score, shared } = entry.dice_result || {}
+    const share = async event => {
+      event.stopPropagation()
+      if (sharingRef.current) return
+      sharingRef.current = true
+      setSharing(true)
+      try {
+        await onShareWhisper(entry.id)
+      } finally {
+        sharingRef.current = false
+        setSharing(false)
+      }
+    }
+    const badge = <span>✦ [{skill} · {character} 被动 {score}]</span>
+    return (
+      <LogShell role="whisper" entryRole="低语" speakerTone="whisper"
+        speakerFocused={speakerFocused} onFocusSpeaker={handleSelectSpeaker}>
+        <div className="dialogue-whisper-heading">
+          {handleSelectSpeaker
+            ? <button type="button" className="dialogue-whisper-focus">{badge}</button>
+            : badge}
+          <VisibilityBadge visibility={entry.visibility} shared={Boolean(shared && entry.visibility?.shared_by_user_id)} />
+        </div>
+        <p className="dialogue-log-line dialogue-log-line-whisper">{renderLightMarkdown(txt, '#c4b5fd')}</p>
+        {onShareWhisper && entry.visibility?.scope === 'private' && (
+          <button type="button" className="dialogue-whisper-share" data-whisper-share disabled={sharing} onClick={share}>
+            {sharing ? '正在透露…' : '向队友透露这条直觉'}
+          </button>
+        )}
+      </LogShell>
+    )
+  }
   if (role === 'dm') {
     return (
       <LogShell

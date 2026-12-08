@@ -7,6 +7,7 @@ EXPLORE_OUTPUT_SECTION = """
 无检定时 needs_check 可仅为 {"required":false}；state_delta 只含实际变化，未使用的 traps、loot、characters、enemies、gold_changes 等数组一律省略，不能输出示例占位项。
 无任务/NPC/关系变化时省略 campaign_delta。不要重复未变化的全部世界实体、事实或任务；需要更新的单个实体仍须保留其有效字段。
 精简仅影响冗余内容，已发生的后果、时间代价、解锁事实和承诺不得省略。
+隐瞒动机、奥术或宗教痕迹、暗藏危险等场景可输出 0–2 条 skill_whispers，每条只写 skill（insight/perception/investigation/arcana/religion/history/nature/survival/medicine）、整数 dc（8–25）和非空 content。引擎决定谁感知到。主 narrative、同伴叙述和选项不得提前揭露低语结论。
 专注由规则引擎管理，不能输出 concentration_set/concentration_clear；施法与主动结束专注须使用对应操作，不得仅靠叙事宣布成功。
 叙事中实际到达另一地点时，必须同步 campaign_delta.scene_vibe 的 location/location_id 与移动耗时；同轮发生对话或触发战斗也不能省略。否则角色仍在旧地点，战场会与叙事不一致。优先使用 location_graph 的稳定地点 ID。
 只返回以下JSON，不要有任何其他文字：

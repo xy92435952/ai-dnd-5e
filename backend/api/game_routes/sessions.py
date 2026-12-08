@@ -213,6 +213,8 @@ async def get_session(
         viewer_character_id=set(controlled_ids))
     from services.exploration_activity_service import current_activity, activity_summary
     timed_activity = current_activity(session)
+    visible_logs = [public_log_entry(serialize_log(log), session.campaign_state,
+        viewer_character_id=set(controlled_ids)) for log in logs if can_user_see_log(log, user_id)]
     return {
         "pending_activity": activity_summary(timed_activity) if timed_activity and timed_activity.phase in {'running', 'waiting'} else None,
         "session_id": session.id,
@@ -228,15 +230,8 @@ async def get_session(
         "game_state": public_state,
         "player": party_brief(controlled_player) if controlled_player else None,
         "companions": companions,
-        "logs": [
-            public_log_entry(
-                serialize_log(log),
-                session.campaign_state,
-                viewer_character_id=set(controlled_ids),
-            )
-            for log in logs
-            if can_user_see_log(log, user_id)
-        ],
+        "logs": visible_logs,
+        "skill_whispers": [log for log in visible_logs if log.get('log_type') == 'skill_whisper'],
         "campaign_state": public_campaign_state(session.campaign_state),
     }
 

@@ -25,6 +25,16 @@ def append_session_history(session: Session, ar: ApplyResult) -> None:
     session.session_history = combined.strip()
 
 
+async def write_skill_whispers(db, ar: ApplyResult) -> None:
+    if ar.pending_whisper_logs:
+        from api.deps import serialize_log
+
+        db.add_all(ar.pending_whisper_logs)
+        await db.flush()
+        ar.skill_whispers = [serialize_log(log) for log in ar.pending_whisper_logs]
+        ar.pending_whisper_logs.clear()
+
+
 async def write_game_logs(
     db,
     *,
@@ -70,3 +80,4 @@ async def write_game_logs(
 
     for log in logs_to_add:
         db.add(log)
+    await write_skill_whispers(db, ar)

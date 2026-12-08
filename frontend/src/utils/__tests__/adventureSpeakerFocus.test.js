@@ -16,6 +16,20 @@ const merchant = { id: 'merchant', name: '诺拉', role: '商人' }
 const partyCharacters = [player, companion]
 const openingLine = '"返乡船快到了。" 艾拉迎向你，挥了挥手。'
 
+it('focuses the whisper’s actual party portrait and recovers older whisper entries', () => {
+  const entity = { ...companion, portrait: { source: 'builtin', asset_id: 'npc-sailor-v1' } }
+  const entry = { id: 'old-whisper', role: 'whisper', content: '船长在说谎。',
+    dice_result: { character_id: companion.id, character_name: companion.name, skill_label: '洞悉', passive_score: 17 } }
+  const speaker = detectLogSpeaker({ entry, partyCharacters: [player, entity] })
+  expect(speaker).toMatchObject({ tone: 'whisper', crownLabel: '✦ 内在回响', moodLabel: '洞悉 · 被动 17', entity })
+  const focus = resolveAdventureSpeakerStage({
+    partyCharacters: [player, entity], manualFocusKey: 'whisper:old-whisper',
+    logs: [entry, ...Array.from({ length: 5 }, () => ({ role: 'system', content: '后来' }))],
+  })
+  expect(focus.activeKey).toBe('whisper:old-whisper')
+  expect(focus.speaker).toEqual(speaker)
+})
+
 describe('ensureEntityStagePortrait', () => {
   it('returns null for a missing entity and preserves an existing valid portrait', () => {
     const entity = { ...guard, portrait: { source: 'builtin', asset_id: 'npc-sailor-v1' } }

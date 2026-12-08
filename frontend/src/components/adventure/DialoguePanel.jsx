@@ -37,11 +37,13 @@ export default function DialoguePanel({
   companions = [],
   activeSpeakerKey = '',
   onFocusSpeaker = null,
+  onShareWhisper = null,
 }) {
   // Preserve chronological entries, while keeping the current scene beside its decisions.
   const latestNarration = logs.findLastIndex(entry => entry.role === 'dm')
   const recentStart = Math.max(0, latestNarration >= 0 ? latestNarration - 1 : logs.length - 4)
   const recentLogs = logs.slice(recentStart)
+  const visibleLogs = dialogueMode === 'chat' ? recentLogs : recentLogs.filter(entry => entry.role === 'whisper')
   const earlierLogs = logs.slice(0, recentStart)
   const pendingDecision = Boolean(pendingCheck || pendingExplorationReaction)
   const hideResponse = dialogueMode === 'stage' && !pendingDecision
@@ -67,14 +69,15 @@ export default function DialoguePanel({
         {onFinishDialogue && <button className="btn-fantasy adventure-stage-finish" onClick={onFinishDialogue}>阅读完整叙事并行动 →</button>}
       </>)}
 
-      {dialogueMode === 'chat' && (
+      {(dialogueMode === 'chat' || visibleLogs.length > 0) && (
         <DialogueLogList
-          logs={recentLogs}
+          logs={visibleLogs}
           logsEndRef={logsEndRef}
           people={people}
           partyCharacters={companions}
           activeSpeakerKey={activeSpeakerKey}
           onFocusSpeaker={onFocusSpeaker}
+          onShareWhisper={onShareWhisper}
         />
       )}
       {earlierLogs.length > 0 && <details className="adventure-narrative-history">
@@ -86,6 +89,7 @@ export default function DialoguePanel({
             partyCharacters={companions}
             activeSpeakerKey={activeSpeakerKey}
             onFocusSpeaker={onFocusSpeaker}
+            onShareWhisper={onShareWhisper}
           />
         </div>
       </details>}

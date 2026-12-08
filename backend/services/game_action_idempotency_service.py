@@ -82,6 +82,7 @@ def get_cached_action_response(
     *,
     key: str,
     fingerprint: str,
+    viewer_user_id: str | None = None,
 ) -> dict[str, Any] | None:
     record = _get_record(session, key)
     if not record:
@@ -91,7 +92,7 @@ def get_cached_action_response(
         if isinstance(record.get("response"), dict):
             from services.exploration_reaction_service import project_saved_exploration_response
             return project_saved_exploration_response(session, record['response'],
-                viewer_user_id=record.get('user_id') or session.user_id)
+                viewer_user_id=viewer_user_id)
         raise HTTPException(
             409,
             "Completed action response is no longer cached; refresh session state and use a new idempotency key",

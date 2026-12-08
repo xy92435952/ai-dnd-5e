@@ -49,7 +49,7 @@ export function buildMultiplayerTimeline({ logs = [], room = null, myUserId = nu
   }
 
   logs.forEach((log, index) => {
-    if (log?.role !== 'dm') return
+    if (log?.role !== 'dm' && log?.role !== 'whisper') return
     if (!canUserSeeMultiplayerVisibility(log.visibility, { myUserId, myUserGroup })) return
 
     const item = normalizeTimelineItem(log, index)

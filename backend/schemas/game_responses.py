@@ -20,6 +20,7 @@ from typing import Any, Optional, Literal
 from pydantic import BaseModel, ConfigDict, Field
 from schemas.exploration_activity import ExplorationActivitySummary, PendingActivityCommand
 from schemas.character_appearance import Gender, CharacterPortrait
+from schemas.passive_whispers import SkillWhisperView
 
 
 # ─── 通用嵌套结构 ────────────────────────────────────────────
@@ -123,6 +124,7 @@ class SessionDetail(BaseModel):
     companions: list[CharacterBrief] = []
     controlled_character_ids: list[str] = []
     logs: list[GameLogEntry] = []
+    skill_whispers: list[SkillWhisperView] = Field(default_factory=list)
     campaign_state: dict[str, Any] = {}
     # 多人联机字段（单人模式下可能不存在，故全部可选）
     is_multiplayer: bool = False
@@ -139,6 +141,7 @@ class PlayerActionResponse(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     # ApplyResult 映射的字段
+    skill_whispers: list[SkillWhisperView] = Field(default_factory=list)
     type: str                                # action_type
     narrative: str
     companion_reactions: str = ""

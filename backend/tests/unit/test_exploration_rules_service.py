@@ -597,6 +597,7 @@ def test_apply_trap_trigger_can_use_feather_fall_to_prevent_fall_damage():
         name="Lyra",
         char_class="Bard",
         level=5,
+        hp_current=20,
         known_spells=["Feather Fall"],
         equipment={'gear': ['Small Feather']},
         prepared_spells=[],

@@ -195,6 +195,24 @@ export default function Adventure() {
     onError: (e) => setError(e.message),
     revisionSync,
   })
+  const shareWhisper = async logId => {
+    const resource = `whisper-share:${logId}`
+    const requestToken = revisionSync.beginSnapshot(resource)
+    try {
+      const { log, session_revision: revision } = await gameApi.shareWhisper(sessionId, logId)
+      const accepted = revisionSync.acceptSnapshot({ domain: 'session', resource, revision, requestToken })
+      if (accepted.accepted) {
+        setLogs(previous => previous.map(entry => entry.id === log.id ? log : entry))
+        setSession(previous => previous?.session_id === sessionId
+          ? { ...previous, session_revision: Math.max(previous.session_revision || 0, revision) }
+          : previous)
+      }
+      await loadSession()
+    } catch (error) {
+      revisionSync.cancelSnapshot(requestToken)
+      setError(error.message)
+    }
+  }
   const partyCharacters = [player, ...(companions || [])].filter(Boolean)
   const artwork = useSessionArtwork(session?.session_id, session?.session_revision,
     session?.game_state?.location_graph?.current_location_id, session?.combat_revision)
@@ -738,6 +756,7 @@ export default function Adventure() {
             companions={partyCharacters}
             activeSpeakerKey={stageFocus.activeKey}
             onFocusSpeaker={setStageFocusKey}
+            onShareWhisper={isMultiplayerSession ? shareWhisper : null}
             rules={session?.game_state?.gameplay?.rules}
             dialogueMode={dialogueMode}
             dialogueQueue={dialogueQueue}

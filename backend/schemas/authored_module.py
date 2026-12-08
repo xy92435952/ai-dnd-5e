@@ -10,6 +10,7 @@ from schemas.encounter_objective import EncounterObjective
 from schemas.battlefield import AuthoredBattlefield
 from schemas.enemy_behavior import EnemyBehavior
 from schemas.physical_space import AuthoredPhysicalSpace
+from schemas.passive_whispers import AuthoredPassiveWhisper
 
 
 class CombatStartCell(DomainModel):
@@ -52,6 +53,7 @@ class AuthoredScene(DomainModel):
     objective: EncounterObjective | None = None
     battlefield: AuthoredBattlefield | None = None
     physical_space: AuthoredPhysicalSpace | None = None
+    passive_whispers: list[AuthoredPassiveWhisper] = Field(default_factory=list, exclude_if=lambda value: not value)
 
     @model_validator(mode='after')
     def accessible_start_and_exit(self):

@@ -54,6 +54,18 @@ describe('multiplayer timeline helpers', () => {
     expect(timeline.lanes.private.items.map(item => item.text)).not.toContain('无目标私密暗号。')
   })
 
+  it('moves a whisper from its recipient’s lane to the party lane after sharing', () => {
+    const entry = { id: 'whisper-1', role: 'whisper', content: '船长认得暗号。',
+      visibility: { scope: 'private', visible_to_user_ids: ['u1'] } }
+    expect(buildMultiplayerTimeline({ logs: [entry], room, myUserId: 'u2' }).hasItems).toBe(false)
+    expect(buildMultiplayerTimeline({ logs: [entry], room, myUserId: 'u1' }).lanes.private.items[0].id)
+      .toBe('whisper-1')
+    const shared = { ...entry, visibility: { scope: 'party', shared_from_user_ids: ['u1'] } }
+    const timeline = buildMultiplayerTimeline({ logs: [shared], room, myUserId: 'u2' })
+    expect(timeline.lanes.public.items[0].text).toBe(entry.content)
+    expect(timeline.lanes.private.items).toHaveLength(0)
+  })
+
   it('summarizes lane counts for compact UI labels', () => {
     expect(summarizeTimelineLane({ label: '我的分队', items: [{}, {}] })).toBe('我的分队 2')
     expect(summarizeTimelineLane({ label: '私密', items: [] })).toBe('私密 0')

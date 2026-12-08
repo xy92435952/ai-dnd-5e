@@ -115,6 +115,16 @@ function detectNarrativeSpeaker(text, people, partyCharacters) {
 }
 
 export function detectLogSpeaker({ entry, people = [], partyCharacters = [] }) {
+  if (entry?.role === 'whisper') {
+    const { character_id: characterId, character_name: characterName,
+      skill_label: skillLabel, passive_score: passiveScore } = entry.dice_result || {}
+    const entity = partyCharacters.find(character => String(character?.id) === String(characterId))
+      || { id: characterId, name: characterName }
+    const speaker = toSpeaker(entity, { isPartyMember: true })
+    return speaker && { ...speaker, key: `whisper:${entry.id || characterId}`, tone: 'whisper',
+      crownLabel: '✦ 内在回响', moodLabel: `${skillLabel} · 被动 ${passiveScore}` }
+  }
+
   const name = entry?.speaker || entry?.companion_speaker
   if (entry?.role === 'companion') {
     const entity = publicSpeaker({ ...entry, speaker: name }, people, partyCharacters)
@@ -182,7 +192,13 @@ export function resolveAdventureSpeakerStage({
   const stageSpeaker = dialogueMode === 'stage' ? detectStageSpeaker(dialogueQueue[dialogueIdx], context) : null
   const logSpeakers = recentLogSpeakers(logs, context)
   const autoSpeaker = stageSpeaker || logSpeakers[0]
-  const { candidates, openingSpeaker } = collectStageFocusCandidates(context, dialogueQueue, logSpeakers, autoSpeaker)
+  const historicWhisper = manualFocusKey.startsWith('whisper:')
+    ? detectLogSpeaker({ entry: logs.find(entry => entry.role === 'whisper'
+      && `whisper:${entry.id || entry.dice_result?.character_id}` === manualFocusKey), ...context })
+    : null
+  const { candidates, openingSpeaker } = collectStageFocusCandidates(
+    context, dialogueQueue, logSpeakers, historicWhisper || autoSpeaker,
+  )
 
   const speaker = manualFocusKey === 'scene' ? null
     : candidates.find(candidate => candidate.key === manualFocusKey) || autoSpeaker || (logs.length <= 2 && openingSpeaker)

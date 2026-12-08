@@ -79,8 +79,11 @@ async def player_action(
     user_id: str = Depends(get_user_id),
 ):
     """玩家行动统一入口：战斗自然语言分支 + 探索 DM Agent 分支。"""
+    from services.exploration_reaction_service import project_exploration_logs
+
     async with gameplay_session_lock(req.session_id):
-        return await _player_action_locked(req, db, user_id)
+        response = await _player_action_locked(req, db, user_id)
+        return project_exploration_logs(response, viewer_user_id=user_id)
 
 
 async def _player_action_locked(req, db, user_id):
@@ -95,7 +98,7 @@ async def _player_action_locked(req, db, user_id):
             if has_coordinated_casting(session):
                 raise HTTPException(422, '与持续施法并行的行动需要原请求编号，请刷新后重试。')
         if key and not req.resolution_id:
-            cached = get_cached_action_response(session, key=key, fingerprint=action_payload_fingerprint(
+            cached = get_cached_action_response(session, key=key, viewer_user_id=user_id, fingerprint=action_payload_fingerprint(
                 session_id=session.id, user_id=user_id, action_text=req.action_text,
                 action_source=req.action_source, character_id=req.character_id,
                 combat_id=req.combat_id, expected_turn_token=req.expected_turn_token,
@@ -159,7 +162,7 @@ async def _player_action_locked(req, db, user_id):
             req = req.model_copy(update={"action_text":continuation_text(record),"action_source":"system_action"})
         elif not session.combat_active:
             if key:
-                cached = get_cached_action_response(session,key=key,fingerprint=action_payload_fingerprint(
+                cached = get_cached_action_response(session, key=key, viewer_user_id=user_id, fingerprint=action_payload_fingerprint(
                     session_id=session.id,user_id=user_id,action_text=req.action_text,action_source=req.action_source,
                     character_id=req.character_id, combat_id=req.combat_id, expected_turn_token=req.expected_turn_token,
                 ))
@@ -227,7 +230,7 @@ async def _run_player_action_idempotently(
         if req.resolution_id:
             from services.character_control_service import reconcile_pending_control
             await reconcile_pending_control(db, session)
-        cached = get_cached_action_response(session, key=key, fingerprint=fingerprint)
+        cached = get_cached_action_response(session, key=key, fingerprint=fingerprint, viewer_user_id=user_id)
         if cached is not None:
             return cached
         await persist_pending_record(db, session, key=key, fingerprint=fingerprint, user_id=user_id)
@@ -495,10 +498,13 @@ async def ai_takeover_action(
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_user_id),
 ):
+    from services.exploration_reaction_service import project_exploration_logs
     from services.exploration_takeover_service import execute_takeover
+
     async with gameplay_session_lock(session_id):
         session = await get_session_or_404(session_id, db)
-        return await execute_takeover(db=db, session=session, user_id=user_id, request=req)
+        response = await execute_takeover(db=db, session=session, user_id=user_id, request=req)
+        return project_exploration_logs(response, viewer_user_id=user_id)
 
 
 async def _broadcast_deterministic_action_result(

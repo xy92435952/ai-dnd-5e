@@ -67,7 +67,8 @@ async def generate_journal(
         .order_by(GameLog.created_at.asc())
         .limit(80)
     )
-    logs = [log for log in log_result.scalars().all() if can_user_see_log(log, user_id)]
+    # The generated journal is stored on the shared session.
+    logs = [log for log in log_result.scalars().all() if can_user_see_log(log, None)]
     if not logs:
         return {"journal": "还没有冒险记录可以生成日志。"}
 

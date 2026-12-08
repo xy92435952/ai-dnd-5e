@@ -1,6 +1,8 @@
 from dataclasses import dataclass, field
 from typing import Optional
 
+from models import GameLog
+
 
 @dataclass
 class ApplyResult:
@@ -18,3 +20,5 @@ class ApplyResult:
     errors: list = field(default_factory=list)
     exploration_reaction_prompt: dict | None = None
     feather_fall_expiration_results: list[dict] = field(default_factory=list)
+    skill_whispers: list[dict] = field(default_factory=list)
+    pending_whisper_logs: list[GameLog] = field(default_factory=list)
