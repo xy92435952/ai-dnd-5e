@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { detectWebGlTier } from './combatRendererMode'
 import { TABLETOP_HEIGHT_PER_FOOT } from './combatSceneViewModel'
 import {
   animateDioramaMiniature, createDioramaMiniature, disposeDioramaObject, updateDioramaMiniature,
@@ -150,17 +151,18 @@ function buildOverlays(model) {
 export function createDioramaSceneEngine({
   canvas, rendererFactory = options => new THREE.WebGLRenderer(options), artwork,
   requestFrame = callback => requestAnimationFrame(callback), cancelFrame = id => cancelAnimationFrame(id),
-  onFrame, onError, reducedMotion = false,
+  onFrame, onError, reducedMotion = false, webGlTier = detectWebGlTier(),
 } = {}) {
-  const renderer = rendererFactory({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance',
-    failIfMajorPerformanceCaveat: true })
+  const hardwareGraphics = webGlTier !== 'caveat'
+  const renderer = rendererFactory({ canvas, antialias: hardwareGraphics, alpha: true,
+    powerPreference: hardwareGraphics ? 'high-performance' : 'default' })
   renderer.outputEncoding = THREE.sRGBEncoding
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.1
-  renderer.setPixelRatio(Math.min(2, globalThis.devicePixelRatio || 1))
+  renderer.setPixelRatio(hardwareGraphics ? Math.min(2, globalThis.devicePixelRatio || 1) : 1)
   if (renderer.shadowMap) {
-    renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    renderer.shadowMap.enabled = hardwareGraphics
+    if (hardwareGraphics) renderer.shadowMap.type = THREE.PCFSoftShadowMap
   }
   const scene = new THREE.Scene()
   scene.name = 'tabletop-diorama'
@@ -168,7 +170,7 @@ export function createDioramaSceneEngine({
   const raycaster = new THREE.Raycaster()
   const hemisphere = new THREE.HemisphereLight(dioramaColor('#bdd3dd'), dioramaColor('#28232e'), 1.05)
   const keyLight = new THREE.DirectionalLight(dioramaColor('#ffdeab'), 2.2)
-  keyLight.castShadow = true
+  keyLight.castShadow = hardwareGraphics
   keyLight.shadow.mapSize.set(1024, 1024)
   keyLight.shadow.camera.near = .5
   keyLight.shadow.camera.far = 250

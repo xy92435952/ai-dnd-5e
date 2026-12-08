@@ -1,18 +1,46 @@
 const MODE_KEY = 'combat_renderer_mode'
 
-export function detectWebGlSupport(createCanvas) {
-  if (!createCanvas && typeof document === 'undefined') return false
-  if (!createCanvas && !globalThis.WebGLRenderingContext && !globalThis.WebGL2RenderingContext) return false
+function probeContext(canvas, type, options) {
   try {
-    const canvas = createCanvas?.() || document.createElement('canvas')
-    const options = { failIfMajorPerformanceCaveat: true }
-    const context = canvas.getContext('webgl2', options) || canvas.getContext('webgl', options)
-    if (!context) return false
-    context.getExtension?.('WEBGL_lose_context')?.loseContext()
-    return true
+    return options ? canvas.getContext(type, options) : canvas.getContext(type)
+  } catch {
+    return null
+  }
+}
+
+function usesSoftwareRenderer(context) {
+  try {
+    const info = context.getExtension?.('WEBGL_debug_renderer_info')
+    const renderer = context.getParameter?.(info?.UNMASKED_RENDERER_WEBGL ?? context.RENDERER)
+    return /SwiftShader|Software|llvmpipe|Basic Render/i.test(renderer)
   } catch {
     return false
   }
+}
+
+export function detectWebGlTier(createCanvas) {
+  if (!createCanvas && (typeof document === 'undefined' ||
+    (!globalThis.WebGLRenderingContext && !globalThis.WebGL2RenderingContext))) return 'none'
+  let canvas
+  try {
+    canvas = createCanvas?.() || document.createElement('canvas')
+  } catch {
+    return 'none'
+  }
+  const strict = { failIfMajorPerformanceCaveat: true }
+  const hardwareContext = probeContext(canvas, 'webgl2', strict) || probeContext(canvas, 'webgl', strict)
+  const context = hardwareContext || probeContext(canvas, 'webgl2') || probeContext(canvas, 'webgl')
+  if (!context) return 'none'
+
+  const tier = hardwareContext && !usesSoftwareRenderer(context) ? 'hardware' : 'caveat'
+  try {
+    context.getExtension?.('WEBGL_lose_context')?.loseContext()
+  } catch { /* Releasing the probe is optional on contexts without the extension. */ }
+  return tier
+}
+
+export function detectWebGlSupport(createCanvas) {
+  return detectWebGlTier(createCanvas) !== 'none'
 }
 
 export function readCombatRendererMode(canRenderDiorama) {

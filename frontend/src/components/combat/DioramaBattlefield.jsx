@@ -27,7 +27,7 @@ function SemanticCell({ cell, onActivate, onFocus, onBlur }) {
 
 export default function DioramaBattlefield({
   scene, zoom = 1, theme = 'dungeon', resetViewKey = 0, onActivate, onHover, onLeave,
-  rendererFactory, artwork, onUnavailable,
+  rendererFactory, artwork, webGlTier, onUnavailable,
 }) {
   const hostRef = useRef(null)
   const canvasRef = useRef(null)
@@ -46,7 +46,7 @@ export default function DioramaBattlefield({
     let engine
     try {
       engine = createDioramaSceneEngine({
-        canvas, rendererFactory, artwork,
+        canvas, rendererFactory, artwork, webGlTier,
         reducedMotion: globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
         onFrame(project) {
           if (focusedButton.current) placeButton(project, focusedButton.current)
@@ -59,7 +59,7 @@ export default function DioramaBattlefield({
     }
     engineRef.current = engine
     const resize = () => {
-      const { width, height } = host.getBoundingClientRect()
+      const { width, height } = canvas.getBoundingClientRect()
       engine.resize(width, height)
     }
     const loseContext = event => { event.preventDefault(); onFailureRef.current?.() }
@@ -75,12 +75,12 @@ export default function DioramaBattlefield({
       canvas.removeEventListener('webglcontextlost', loseContext)
       engine.dispose()
     }
-  }, [rendererFactory, artwork])
+  }, [rendererFactory, artwork, webGlTier])
 
   useLayoutEffect(() => {
     try { engineRef.current?.setModel(scene, { theme, zoom }) }
     catch { onFailureRef.current?.() }
-  }, [rendererFactory, artwork, scene, theme, zoom])
+  }, [rendererFactory, artwork, webGlTier, scene, theme, zoom])
 
   useEffect(() => { engineRef.current?.resetOrbit() }, [resetViewKey])
 

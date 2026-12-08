@@ -6,7 +6,7 @@ import TargetCard from './TargetCard'
 import CombatOutcomeOverlay from './CombatOutcomeOverlay'
 import CombatTacticalContextPanel from './CombatTacticalContextPanel'
 import BattlefieldLegend from './BattlefieldLegend'
-import { detectWebGlSupport, readCombatRendererMode, saveCombatRendererMode } from '../../utils/combatRendererMode'
+import { detectWebGlTier, readCombatRendererMode, saveCombatRendererMode } from '../../utils/combatRendererMode'
 import '../../styles/diorama-battlefield.css'
 
 const DioramaBattlefield = lazy(() => import('./DioramaBattlefield'))
@@ -63,11 +63,15 @@ export default function CombatStage({
   dioramaRendererFactory,
   dioramaArtwork,
 }) {
-  const [detectedWebGl] = useState(() => webGlSupport ?? (Boolean(dioramaRendererFactory) || detectWebGlSupport()))
-  const [preferredRenderer, setPreferredRenderer] = useState(() => readCombatRendererMode(detectedWebGl))
+  const [webGlTier] = useState(() => {
+    if (webGlSupport !== undefined) return webGlSupport ? 'hardware' : 'none'
+    const tier = detectWebGlTier()
+    return tier === 'none' && dioramaRendererFactory ? 'hardware' : tier
+  })
+  const [preferredRenderer, setPreferredRenderer] = useState(() => readCombatRendererMode(webGlTier !== 'none'))
   const [webGlFailed, setWebGlFailed] = useState(false)
   const [resetViewKey, setResetViewKey] = useState(0)
-  const canRenderDiorama = (webGlSupport ?? detectedWebGl) && !webGlFailed
+  const canRenderDiorama = (webGlSupport ?? (webGlTier !== 'none')) && !webGlFailed
   const renderDiorama = canRenderDiorama && preferredRenderer === 'diorama'
   const onWebGlFailure = useCallback(() => setWebGlFailed(true), [])
   const changeRenderer = mode => {
@@ -160,7 +164,7 @@ export default function CombatStage({
         feedback={feedback}
         renderer={renderDiorama ? DioramaBattlefield : undefined}
         rendererProps={renderDiorama ? {
-          theme, resetViewKey, rendererFactory: dioramaRendererFactory, artwork: dioramaArtwork, onUnavailable: onWebGlFailure,
+          theme, resetViewKey, webGlTier, rendererFactory: dioramaRendererFactory, artwork: dioramaArtwork, onUnavailable: onWebGlFailure,
         } : undefined}
         previewMovement
         jumpMode={jumpMode}

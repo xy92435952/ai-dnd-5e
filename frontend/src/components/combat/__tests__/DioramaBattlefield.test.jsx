@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import CombatStage from '../CombatStage'
+import { detectWebGlSupport, detectWebGlTier } from '../../../utils/combatRendererMode'
 import { createDioramaSceneEngine } from '../../../utils/dioramaSceneEngine'
 import { buildCombatSceneViewModel } from '../../../utils/combatSceneViewModel'
 import { FALLEN_STANDEE_ANGLE } from '../../../utils/dioramaMiniatures'
@@ -43,9 +44,81 @@ function engineHarness() {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('DioramaBattlefield', () => {
+  it('opens the compatibility tier when strict WebGL contexts are rejected', async () => {
+    const loseContext = vi.fn()
+    const context = { getExtension: name => name === 'WEBGL_lose_context' ? { loseContext } : null }
+    const getContext = vi.fn((type, options) => type === 'webgl2' && !options ? context : null)
+    expect(detectWebGlSupport(() => ({ getContext }))).toBe(true)
+    expect(getContext.mock.calls).toEqual([
+      ['webgl2', { failIfMajorPerformanceCaveat: true }],
+      ['webgl', { failIfMajorPerformanceCaveat: true }],
+      ['webgl2'],
+    ])
+    expect(loseContext).toHaveBeenCalledTimes(1)
+
+    vi.stubGlobal('WebGL2RenderingContext', function WebGL2RenderingContext() {})
+    vi.stubGlobal('devicePixelRatio', 2.5)
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(getContext)
+    const renderer = mockRenderer()
+    const factory = vi.fn(() => renderer)
+    render(<CombatStage {...props} dioramaRendererFactory={factory} dioramaArtwork={mockArtwork()} />)
+
+    expect(await screen.findByRole('region', { name: '2.5D 战场沙盘' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '2.5D 沙盘', exact: true })).toBeEnabled()
+    expect(factory).toHaveBeenCalledWith(expect.objectContaining({ antialias: false }))
+    expect(factory.mock.lastCall[0]).not.toHaveProperty('failIfMajorPerformanceCaveat')
+    expect(renderer.setPixelRatio).toHaveBeenCalledExactlyOnceWith(1)
+    expect(renderer.shadowMap.enabled).toBe(false)
+    expect(loseContext).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports an unavailable probe when strict and standard WebGL initialization both fail', () => {
+    const getContext = vi.fn(() => null)
+    expect(detectWebGlSupport(() => ({ getContext }))).toBe(false)
+    expect(getContext.mock.calls).toEqual([
+      ['webgl2', { failIfMajorPerformanceCaveat: true }],
+      ['webgl', { failIfMajorPerformanceCaveat: true }],
+      ['webgl2'],
+      ['webgl'],
+    ])
+
+    const loseContext = vi.fn()
+    expect(detectWebGlTier(() => ({ getContext(type, options) {
+      if (options) throw new Error('Context denied')
+      return type === 'webgl' ? { getExtension: () => ({ loseContext }) } : null
+    } }))).toBe('caveat')
+    expect(loseContext).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    { name: 'ANGLE (NVIDIA RTX)', tier: 'hardware', antialias: true, ratio: 2 },
+    { name: 'ANGLE (Google SwiftShader)', tier: 'caveat', antialias: false, ratio: 1 },
+  ])('applies the detected graphics settings for $name even when strict initialization succeeds', ({ name, tier, antialias, ratio }) => {
+    const UNMASKED_RENDERER_WEBGL = 0x9246
+    const getParameter = vi.fn(() => name)
+    const context = { getExtension: extension => extension === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL } : null,
+      getParameter }
+    const detectedTier = detectWebGlTier(() => ({ getContext: () => context }))
+    expect(detectedTier).toBe(tier)
+    expect(getParameter).toHaveBeenCalledExactlyOnceWith(UNMASKED_RENDERER_WEBGL)
+
+    vi.stubGlobal('devicePixelRatio', 2.5)
+    const renderer = mockRenderer()
+    const factory = vi.fn(() => renderer)
+    const engine = createDioramaSceneEngine({ canvas: document.createElement('canvas'), rendererFactory: factory,
+      webGlTier: detectedTier, requestFrame: () => 1, cancelFrame: vi.fn() })
+    expect(factory).toHaveBeenCalledWith(expect.objectContaining({ antialias }))
+    expect(renderer.setPixelRatio).toHaveBeenCalledExactlyOnceWith(ratio)
+    expect(renderer.shadowMap.enabled).toBe(antialias)
+    if (antialias) expect(renderer.shadowMap.type).toBe(THREE.PCFSoftShadowMap)
+    expect(engine.scene.children.find(node => node.isDirectionalLight).castShadow).toBe(antialias)
+    engine.dispose()
+  })
+
   it('builds four themed tables with solid height and distinct stone decorations', () => {
     const { engine, renderer } = engineHarness()
     const model = buildCombatSceneViewModel({ ...props, terrainDetails: {

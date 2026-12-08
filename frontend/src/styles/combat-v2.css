@@ -212,16 +212,16 @@
     overflow: hidden;
   }
 
-  /* 精准匹配战场视野工具条：缩成左上紧凑小胶囊，绝不横跨全屏压住右侧 TargetCard */
+  /* 左上战场视野工具条 */
   .combat-v2-shell .combat-stage.token-stage .battlefield-toolbar[aria-label="战场视野"] {
     position: absolute;
     top: 12px;
     left: 18px;
     z-index: 36;
     width: max-content;
-    max-width: 356px;
-    padding: 4px 10px;
-    border-radius: 999px;
+    max-width: min(392px, calc(50vw - 248px));
+    padding: 3px 10px;
+    border-radius: 14px;
     background: rgba(12, 16, 25, 0.9);
     border: 1px solid rgba(214, 182, 111, 0.24);
     gap: 4px;
@@ -241,7 +241,7 @@
 
   .combat-v2-shell .combat-stage.token-stage .tactical-context-panel {
     position: absolute;
-    top: 82px;
+    top: 90px;
     left: 18px;
     z-index: 24;
     width: 276px;
@@ -279,14 +279,14 @@
     overflow-y: auto;
   }
 
-  /* ── 左上角可开关半透明战报浮窗岛（相对视口固定在左上 y=126px，永不遮挡底部热键坞！） ── */
+  /* ── 左上角可开关战报浮窗 ── */
   .combat-v2-shell .combat-log-panel {
     position: fixed;
-    top: 126px;
+    top: 134px;
     left: 18px;
     z-index: 28;
     width: 276px;
-    max-height: calc(100dvh - 310px);
+    max-height: calc(100dvh - 318px);
     padding: 10px 12px;
     border-radius: 14px;
     background: rgba(10, 14, 22, 0.88);
@@ -427,5 +427,48 @@
   .combat-v2-shell .combat-quick-inventory,
   .combat-v2-shell .combat-spell-slot-panel {
     padding: 4px 8px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .combat-v2-shell .combat-stage.token-stage .battlefield-board:has(> .diorama-battlefield) {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 820px;
+    min-block-size: 0;
+    max-block-size: max(0px, calc(100dvh - 330px));
+  }
+
+  .combat-v2-shell .combat-stage .diorama-battlefield {
+    width: 100%;
+    min-block-size: clamp(0px, calc(100dvh - 372px), 360px);
+    max-block-size: clamp(0px, calc(100dvh - 372px), 660px);
+  }
+
+  .combat-v2-shell .battlefield-board:has(> .diorama-battlefield) > .movement-preview {
+    flex: none;
+  }
+
+  .combat-v2-shell .battlefield-board:has(> .movement-preview) > .diorama-battlefield {
+    min-block-size: 0;
+  }
+}
+
+@media (1024px <= width < 1120px) {
+  .combat-v2-shell .combat-stage.token-stage .battlefield-toolbar[aria-label="战场视野"] {
+    padding-inline: 6px;
+  }
+
+  .combat-v2-shell .combat-stage.token-stage .battlefield-toolbar[aria-label="战场视野"] > button {
+    padding-inline: 5px;
+  }
+
+  .combat-v2-shell .combat-stage.token-stage .battlefield-toolbar[aria-label="战场视野"] > button[aria-label] {
+    min-width: 28px;
+  }
+
+  .combat-v2-shell .combat-stage.token-stage .battlefield-toolbar[aria-label="战场视野"] > output {
+    min-width: 34px;
   }
 }
