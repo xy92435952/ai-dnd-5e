@@ -135,7 +135,7 @@
 | --- | --- | --- | --- | --- | --- |
 | `NG-M1-01/02` | `NG-M1` 被动低语与非对称情报 | 权威被动技能低语引擎、私密日志防漏加固、多人一键透露 API、UI 2.0 灵能紫光晕演出 | Codex (`dnd`) | Antigravity | **Done (`9f1f9c20`, Audited & Merged)** |
 | `NG-M2-01` | `NG-M2` 双速流式剧场 | `<2s` 桌面微反馈 + 逐句流式叙事队列 + 事务级 revision 提交 | Codex (`dnd`) | Antigravity | **Done (`4e3809cf`, Audited & Merged)** |
-| `NG-M2-02` | `NG-M2` 声纹光晕演出 | 可插拔角色 TTS 适配器 + Web Audio 驱动四层光晕振幅共振 | Codex (`dnd`) | Antigravity | Deferred（待配置 TTS 密钥后启用） |
+| `NG-M2-02` | `NG-M2` 声纹光晕演出 | 可插拔角色 TTS 适配器 + 独立用户配音开关 + Web Audio 四层光晕振幅共振 | Codex (`dnd`) | Antigravity | **Done (`e253609e`, Audited & Merged; 填密钥即出声)** |
 | `NG-M3-01` | `NG-M3` 战场沙盘升维 | 渲染无关 `CombatSceneViewModel` + 2D/2.5D 零回归切换器 | Codex (`dnd`) | Antigravity | **Done (`4719cb18` / `578c40d5`, Audited & Merged)** |
 | `NG-M3-02` | `NG-M3` 战场沙盘升维 | Three.js 3D 高低差微缩棋盘 + 252 去重内置/自定义立绘亚克力立牌 + 立体 AoE 法术模板 | Codex (`dnd`) | Antigravity | **Done (`4719cb18` / `578c40d5`, Audited & Merged)** |
 | `NG-M4-01` | `NG-M4` 环境即兴与劝降 | `InteractiveProp` 战场交互物件 + 自然语言环境战术结算 | Codex (`dnd`) | Antigravity | **Done (`62a6df1f`, Audited & Merged)** |
