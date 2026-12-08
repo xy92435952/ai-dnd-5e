@@ -66,6 +66,7 @@ async def start_dm_thinking(
     actor_user_id: str,
     action_text: str,
     group_id: Optional[str] = None,
+    commit: bool = True,
 ) -> dict | None:
     if not session.is_multiplayer:
         return None
@@ -75,6 +76,8 @@ async def start_dm_thinking(
         action_text=action_text,
         group_id=group_id,
     )
+    if not commit:
+        return snapshot
     stamp = await commit_revisioned(
         db,
         session,

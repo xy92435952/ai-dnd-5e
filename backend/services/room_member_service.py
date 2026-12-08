@@ -369,6 +369,8 @@ async def update_heartbeat(
     db: AsyncSession,
     session_id: str,
     user_id: str,
+    *,
+    commit: bool = True,
 ) -> RevisionStamp | None:
     """更新成员的 last_seen_at（由 WebSocket 心跳调用）"""
     member = await get_member(db, session_id, user_id)
@@ -381,6 +383,8 @@ async def update_heartbeat(
                 or member.last_seen_at < now - timedelta(seconds=OFFLINE_THRESHOLD_SECONDS)
             )
             member.last_seen_at = now
+            if not commit:
+                return None
             if session:
                 # ``last_seen_at`` is the authoritative online signal.  Do not
                 # clear the historical offline marker by rewriting game_state

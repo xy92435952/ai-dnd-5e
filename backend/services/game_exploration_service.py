@@ -48,38 +48,38 @@ async def execute_exploration_action(
     from services.banishment_world_service import present_in_scene
     if actor is not None and not present_in_scene(actor, session):
         raise HTTPException(409, '该角色不在当前场景，请切换至在场队员继续冒险；离场不会删除角色。')
-    builder = ContextBuilder(
-        session=session,
-        module=module,
-        characters=characters,
-        combat_state=combat_state,
-    )
-    inputs = await builder.build(
-        player_action=action_text,
-        current_actor_id=actor.id if actor else None,
-    )
+    from api.game_routes.action_stream import current_action_stream
+    stream = current_action_stream.get()
+    displayed_action = action_text if public_action_text is None else public_action_text
+    proposal = choice_check_proposal(session, displayed_action) if action_source == 'ai_generated_choice' else None
+    multiplayer_visibility = getattr(after_success, 'multiplayer_visibility', {}) if after_success else {}
+    if continuation_check_id:
+        multiplayer_visibility = require_check(session, continuation_check_id, user_id=actor_user_id).visibility
 
+    builder = ContextBuilder(session=session, module=module, characters=characters, combat_state=combat_state)
+    inputs = None if stream else await builder.build(player_action=action_text, current_actor_id=actor.id if actor else None)
     session_id = session.id
     is_multiplayer = bool(session.is_multiplayer)
     thinking_cleared_for_success = False
     try:
         try:
-            displayed_action = action_text if public_action_text is None else public_action_text
-            proposal = choice_check_proposal(session, displayed_action) if action_source == "ai_generated_choice" else None
             if proposal:
                 dm_result = {"success":True,"result":json.dumps({
                     "action_type":"skill_check","narrative":f"你准备尝试：{displayed_action}。请进行{proposal['check_type']}检定。",
                     "needs_check":proposal,"state_delta":{},"player_choices":[],
                 },ensure_ascii=False)}
             else:
-                dm_result = await asyncio.wait_for(
-                    langgraph_client.call_dm_agent(
-                        **inputs,
-                        action_source=action_source,
-                        conversation_id=session.id,
-                    ),
-                    timeout=max(0.1, float(settings.dm_agent_timeout_seconds)),
-                )
+                if inputs is None:
+                    inputs = await builder.build(player_action=action_text, current_actor_id=actor.id if actor else None)
+                inputs.update(action_source=action_source, conversation_id=session.id)
+                if stream and stream.started:
+                    await stream.announce()
+                    operation = langgraph_client.call_dm_agent_stream(
+                        on_narrative_beat=stream.beat, committed_history=stream.history, **inputs,
+                    )
+                else:
+                    operation = langgraph_client.call_dm_agent(**inputs)
+                dm_result = await asyncio.wait_for(operation, timeout=max(0.1, float(settings.dm_agent_timeout_seconds)))
         except asyncio.TimeoutError as exc:
             await db.rollback()
             return _build_llm_failure_response(
@@ -89,15 +89,22 @@ async def execute_exploration_action(
             )
         except Exception as exc:
             await db.rollback()
-            return _build_llm_failure_response(exc)
+            return _build_llm_failure_response('Model response failed.' if stream else exc)
         if not dm_result.get("success", True):
             await db.rollback()
-            return _build_llm_failure_response(dm_result.get("error", "Unknown DM agent error"))
+            return _build_llm_failure_response('Model response failed validation.' if stream else
+                                               dm_result.get("error", "Unknown DM agent error"))
+        if stream:
+            try:
+                payload = json.loads(dm_result.get('result') or '')
+                narrative = payload.get('narrative') if isinstance(payload, dict) else None
+                if not isinstance(narrative, str) or not narrative.strip():
+                    raise ValueError('Invalid narrative')
+            except (ValueError, TypeError):
+                await db.rollback()
+                return _build_llm_failure_response('Model response failed validation.', code='invalid_adjudication')
 
-        multiplayer_visibility = getattr(after_success, "multiplayer_visibility", {}) if after_success else {}
         if continuation_check_id:
-            record = require_check(session,continuation_check_id,user_id=actor_user_id)
-            multiplayer_visibility = record.visibility
             try:
                 returned = json.loads(dm_result["result"])
                 if (returned.get("needs_check") or {}).get("required"):
@@ -135,7 +142,7 @@ async def execute_exploration_action(
         thinking_cleared_for_success = bool(session.is_multiplayer)
         return response
     finally:
-        if is_multiplayer and not thinking_cleared_for_success:
+        if is_multiplayer and not stream and not thinking_cleared_for_success:
             try:
                 await db.rollback()
                 fresh_session = await db.get(Session, session_id)
@@ -363,8 +370,10 @@ async def _broadcast_exploration_result(
     multiplayer_table_decision: dict,
     next_speaker_user_id: Optional[str] = None,
 ) -> None:
+    from api.game_routes.action_stream import current_action_stream
     from schemas.ws_events import DMResponded, DMSpeakTurn, RoomStateUpdated
 
+    stream = current_action_stream.get()
     try:
         await send_dm_responded_with_visibility(
             session=session,
@@ -380,6 +389,7 @@ async def _broadcast_exploration_result(
                 visibility=multiplayer_visibility,
                 table_reason=multiplayer_table_reason,
                 table_decision=multiplayer_table_decision,
+                stream_id=stream.id if stream and stream.started else None,
             ),
         )
     except Exception:

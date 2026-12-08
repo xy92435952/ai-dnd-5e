@@ -23,12 +23,17 @@ export default function DialogueResponseBox({
   isMySpeakTurn,
   multiplayerSyncBlocked = false,
   actionBlockedReason = '',
+  stageCue = null,
 }) {
   const actionPending = isLoading || multiplayerSyncBlocked || Boolean(actionBlockedReason)
   const disabled = actionPending || (room && !isMySpeakTurn)
+  const directorCue = stageCue && <p className="adventure-director-cue" role="status">
+    <strong>✦ 导演场记</strong><span>{stageCue.cue_text}</span>
+  </p>
 
   if (pendingCheck) {
-    return (
+    return (<>
+      {directorCue}
       <DialoguePendingCheck
         pendingCheck={pendingCheck}
         checkRolling={checkRolling}
@@ -39,21 +44,23 @@ export default function DialogueResponseBox({
         onToggleLucky={() => setPendingCheck(prev => prev ? { ...prev, use_lucky: !prev.use_lucky } : prev)}
         onToggleBardicInspiration={() => setPendingCheck(prev => prev ? { ...prev, use_bardic_inspiration: !prev.use_bardic_inspiration } : prev)}
       />
-    )
+    </>)
   }
 
   if (pendingExplorationReaction) {
-    return (
+    return (<>
+      {directorCue}
       <ExplorationReactionPrompt
         prompt={pendingExplorationReaction}
         disabled={actionPending}
         onResolve={onExplorationReaction}
       />
-    )
+    </>)
   }
 
   return (
     <section className="dialogue-response-box" aria-label="玩家回应">
+      {directorCue}
       <div className="dialogue-response-header" role="status" aria-live="polite">
         <span className="dialogue-response-caret">▼</span>
         <span>你的回应</span>

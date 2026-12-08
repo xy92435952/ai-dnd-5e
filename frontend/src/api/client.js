@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { createCharacterCommands } from './characterCommands'
 import { createAdventureCommands } from './adventureCommands'
+import { createAdventureActionStream } from './adventureActionStream'
 import { createLongCastingCommands } from './longCastingCommands'
 import { createExplorationApproachCommands } from './explorationApproachCommands'
 import { createExplorationAreaCommands } from './explorationSleepCommands'
@@ -73,7 +74,17 @@ export const modulesApi = {
 }
 
 const characterCommands = createCharacterCommands(api)
-const adventureCommands = createAdventureCommands(api)
+const streamAction = createAdventureActionStream({
+  token: () => localStorage.getItem('token'),
+  onUnauthorized: requestToken => {
+    if (localStorage.getItem('token') === requestToken) {
+      localStorage.removeItem('token')
+      setUser(null)
+      if (window.location.pathname !== '/login') window.location.href = '/login'
+    }
+  },
+})
+const adventureCommands = createAdventureCommands(api, { streamAction })
 const longCastingCommands = createLongCastingCommands(api)
 const explorationSleepCommands = createExplorationAreaCommands(api)
 const explorationColorSprayCommands = createExplorationAreaCommands(api, undefined, 'color-spray')
@@ -179,7 +190,7 @@ export const gameApi = {
    * @param {{session_id: string, action_text: string, action_source?: 'human_input'|'ai_generated_choice'|'system_action'|'ai_takeover', idempotency_key?: string}} data
    * @returns {Promise<PlayerActionResponse>}
    */
-  action: data => data.combat_id ? api.post('/game/action', data) : adventureCommands.run(data),
+  action: (data, streamCallbacks) => data.combat_id ? api.post('/game/action', data) : adventureCommands.run(data, streamCallbacks),
   pendingAction: adventureCommands.pending,
   retryableAction: adventureCommands.retryable,
   actionDraft: adventureCommands.draft,

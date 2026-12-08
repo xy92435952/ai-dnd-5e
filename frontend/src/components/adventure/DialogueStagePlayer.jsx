@@ -9,6 +9,7 @@ export default function DialogueStagePlayer({
   dialogueIdx,
   typingText,
   typingDone,
+  waitingForStream = false,
   onAdvanceDialogue,
   people = [],
   companions = [],
@@ -17,7 +18,8 @@ export default function DialogueStagePlayer({
   const currentSegment = dialogueQueue[dialogueIdx]
   const speakerEntity = publicSpeaker(currentSegment, people, companions)
   const progressText = `${dialogueIdx + 1} / ${dialogueQueue.length}`
-  const advanceHint = typingDone ? '▸ 点击继续（空格/回车）' : '… 打字中（点击跳过）'
+  const advanceHint = waitingForStream ? '⋯ 剧场推演中'
+    : typingDone ? '▸ 点击继续（空格/回车）' : '… 打字中（点击跳过）'
   const speaker = currentSegment.speaker || (currentSegment.role === 'dm' ? 'DM' : 'NPC')
 
   const handleKeyDown = (event) => {
@@ -34,7 +36,7 @@ export default function DialogueStagePlayer({
       onClick={onAdvanceDialogue}
       onKeyDown={handleKeyDown}
       className="dialogue-stage-player"
-      aria-label={`${speaker}剧场对白，${progressText}，${typingDone ? '点击继续' : '点击跳过打字'}`}
+      aria-label={`${speaker}剧场对白，${progressText}，${waitingForStream ? '剧场推演中' : typingDone ? '点击继续' : '点击跳过打字'}`}
     >
       {speakerEntity && <div className="dialogue-speaker-portrait"><CharacterPortrait entity={speakerEntity} /></div>}
       <StageBubble seg={currentSegment} typingText={typingText} typingDone={typingDone} />
@@ -45,7 +47,7 @@ export default function DialogueStagePlayer({
       <div className="dialogue-stage-progress" role="status" aria-live="polite">
         <span>{progressText}</span>
         <span className={typingDone ? 'ready' : ''}>
-          {advanceHint}
+          {waitingForStream ? <span className="adventure-stream-wait">{advanceHint}</span> : advanceHint}
         </span>
       </div>
     </div>

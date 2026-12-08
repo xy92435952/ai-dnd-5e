@@ -4,6 +4,8 @@ LangGraph nodes for the DM Agent runtime.
 
 from __future__ import annotations
 
+from contextvars import ContextVar
+from inspect import getattr_static
 import json
 import logging
 
@@ -25,9 +27,12 @@ from services.graphs.dm_agent_utils import (
 )
 from services.llm import get_llm
 from services.dm_timing import timed_stage
+from services.dm_narrative_stream_parser import NarrativeStreamParser
 from services.graphs.companion_dialogue import validate_dialogue
 
 logger = logging.getLogger(__name__)
+narrative_beat_callback = ContextVar('narrative_beat_callback', default=None)
+committed_stream_history = ContextVar('committed_stream_history', default=None)
 
 
 @timed_stage('input_guard')
@@ -116,10 +121,36 @@ async def combat_dm(state: DMAgentState) -> dict:
 @timed_stage('explore_dm')
 async def explore_dm(state: DMAgentState) -> dict:
     llm = get_llm(temperature=0.82, max_tokens=2000)
-    resp = await llm.ainvoke([
+    messages = [
         SystemMessage(content=build_explore_system(state)),
         HumanMessage(content=build_explore_user_content(state)),
-    ])
+    ]
+    on_beat = narrative_beat_callback.get()
+    if on_beat and getattr_static(llm, 'astream', None) is not None and callable(llm.astream):
+        parser = NarrativeStreamParser()
+        chunks = []
+        stream = llm.astream(messages)
+        if hasattr(stream, '__aiter__'):
+            try:
+                async for chunk in stream:
+                    content = getattr(chunk, 'content', chunk)
+                    if isinstance(content, list):
+                        content = ''.join(
+                            block if isinstance(block, str) else block.get('text') or ''
+                            for block in content if isinstance(block, str)
+                            or (isinstance(block, dict) and block.get('type') == 'text')
+                        )
+                    if isinstance(content, str):
+                        chunks.append(content)
+                        for beat in parser.feed(content):
+                            await on_beat(beat)
+                return {"llm_output": ''.join(chunks)}
+            except NotImplementedError:
+                if chunks:
+                    raise
+        elif hasattr(stream, 'close'):
+            stream.close()
+    resp = await llm.ainvoke(messages)
     return {"llm_output": resp.content}
 
 

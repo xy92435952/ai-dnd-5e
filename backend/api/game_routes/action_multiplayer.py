@@ -35,6 +35,7 @@ async def run_multiplayer_table_gate(
     session,
     user_id: str,
     req: PlayerActionRequest,
+    deterministic_only: bool = False,
 ):
     from services.graphs.multiplayer_dm_agent import run_multiplayer_dm_agent
 
@@ -43,6 +44,7 @@ async def run_multiplayer_table_gate(
         session=session,
         actor_user_id=user_id,
         action_text=req.action_text,
+        **({'deterministic_only': True} if deterministic_only else {}),
     )
 
 

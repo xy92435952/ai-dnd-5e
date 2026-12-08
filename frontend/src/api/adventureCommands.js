@@ -1,5 +1,6 @@
 // Keep delivery recovery separate from issuing a new fictional action.
 export function createAdventureCommands(api, {
+  streamAction = null,
   storage = () => sessionStorage,
   userId = () => {
     const user = JSON.parse(localStorage.getItem('user') || '{}') || {}
@@ -79,7 +80,7 @@ export function createAdventureCommands(api, {
       }
       return current
     },
-    run: command => {
+    run: (command, callbacks) => {
       command = { ...command, idempotency_key: command.idempotency_key || crypto.randomUUID() }
       const storageKey = key(command.session_id)
       return exclusively(storageKey, async () => {
@@ -89,7 +90,9 @@ export function createAdventureCommands(api, {
         if (!command.resolution_id) storage().setItem(storageKey + ':draft', command.action_text)
         notify()
         try {
-          const result = await api.post('/game/action', command)
+          const usesStream = streamAction && (callbacks?.onStageCue || callbacks?.onNarrativeBeat)
+          const streamed = usesStream ? await streamAction(command, callbacks) : null
+          const result = streamed ?? await api.post('/game/action', command)
           if (result?.retryable) markRetryable(storageKey)
           else clear(storageKey)
           return result

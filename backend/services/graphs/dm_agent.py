@@ -19,6 +19,7 @@ from services.graphs.dm_agent_nodes import (
     combat_dm,
     director_layer,
     explore_dm,
+    committed_stream_history,
     input_layer,
     memory_layer,
     parse_validate,
@@ -53,8 +54,8 @@ _build_input_meta = build_input_meta
 # Build graph
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-async def build_dm_agent_graph():
-    checkpointer = await get_memory_saver()
+async def build_dm_agent_graph(*, checkpoint: bool = True):
+    checkpointer = await get_memory_saver() if checkpoint else None
 
     g = StateGraph(DMAgentState)
     g.add_node("input_layer", input_layer)
@@ -100,7 +101,8 @@ async def run_dm_agent(
     Run the DM Agent graph.
     Returns dict compatible with DifyClient.call_dm_agent() output format.
     """
-    graph = await build_dm_agent_graph()
+    history = committed_stream_history.get()
+    graph = await build_dm_agent_graph() if history is None else await build_dm_agent_graph(checkpoint=False)
 
     initial_state = build_initial_state(
         player_action=player_action,
@@ -110,6 +112,9 @@ async def run_dm_agent(
         retrieved_context=retrieved_context,
         action_source=action_source,
     )
+    if history is not None:
+        # Draft output cannot enter the durable graph history before the game commits.
+        initial_state['messages'] = history
     config = {"configurable": {"thread_id": session_id or "default"}}
     final_state = await graph.ainvoke(initial_state, config=config)
     return wrap_final_state(final_state, session_id=session_id)

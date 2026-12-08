@@ -135,6 +135,11 @@ vi.mock('../../juice', () => ({
 import Adventure from '../Adventure'
 import { gameApi } from '../../api/client'
 
+const actionStreamCallbacks = expect.objectContaining({
+  onStageCue: expect.any(Function),
+  onNarrativeBeat: expect.any(Function),
+})
+
 function deferred() {
   let resolve
   const promise = new Promise(resolvePromise => { resolve = resolvePromise })
@@ -143,6 +148,35 @@ function deferred() {
 
 
 describe('Adventure render smoke', () => {
+  it('shows the solo director cue and drops a failed preview from the stage and log', async () => {
+    const model = deferred()
+    getSessionMock.mockResolvedValue({ ...sessionFixture, controlled_character_ids: ['char-1'],
+      player: { id: 'char-1', name: '艾琳', char_class: 'Rogue', race: 'Human', level: 1, hp_current: 8 } })
+    actionMock.mockImplementationOnce((_command, callbacks) => {
+      callbacks.onStageCue({ actor_character_id: 'char-1', focus_speaker_name: '艾琳',
+        cue_text: '测试场景 · 镜头转向艾琳' })
+      return model.promise
+    })
+    render(<MemoryRouter initialEntries={['/adventure/sess-1']}><Routes>
+      <Route path="/adventure/:sessionId" element={<Adventure />} />
+    </Routes></MemoryRouter>)
+    const input = await screen.findByLabelText('✎ 自由行动')
+    fireEvent.change(input, { target: { value: '查看木门' } })
+    fireEvent.click(screen.getByRole('button', { name: '发送自由行动' }))
+    expect(await screen.findByText('✦ 导演场记')).toBeInTheDocument()
+    const [, callbacks] = actionMock.mock.calls[0]
+    act(() => callbacks.onNarrativeBeat({ beat_index: 0, narrative_so_far: '未提交的木门。' }))
+    const stage = await screen.findByRole('button', { name: /剧场对白/ })
+    fireEvent.click(stage)
+    expect(await screen.findByText('⋯ 剧场推演中')).toBeInTheDocument()
+    expect(screen.getByText('未提交的木门。')).toBeInTheDocument()
+    await act(async () => model.resolve({ retryable: true }))
+    expect(screen.queryByText('未提交的木门。')).not.toBeInTheDocument()
+    expect(screen.queryByText('⋯ 剧场推演中')).not.toBeInTheDocument()
+    expect(input).toHaveValue('查看木门')
+    cleanup()
+  })
+
   it('opens a public clue directly without generating an AI journal', async () => {
     getSessionMock.mockResolvedValue({ ...sessionFixture,
       campaign_state: { clues: [{ id: 'tracks', text: '脚印通往河岸。', visibility: 'public' }] } })
@@ -407,7 +441,7 @@ describe('Adventure render smoke', () => {
     fireEvent.change(await screen.findByRole('combobox', { name: '行动角色' }), { target: { value: 'scout' } })
     fireEvent.change(screen.getByLabelText('✎ 自由行动'), { target: { value: 'Scout examines the door' } })
     fireEvent.click(screen.getByRole('button', { name: '发送自由行动' }))
-    await waitFor(() => expect(actionMock).toHaveBeenCalledWith(expect.objectContaining({ character_id: 'scout' })))
+    await waitFor(() => expect(actionMock).toHaveBeenCalledWith(expect.objectContaining({ character_id: 'scout' }), actionStreamCallbacks))
     fireEvent.click(screen.getByText('角色托管设置'))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Scout：交给 AI' })).not.toBeDisabled())
     fireEvent.click(screen.getByRole('button', { name: 'Scout：交给 AI' }))
@@ -521,7 +555,7 @@ describe('Adventure render smoke', () => {
     expect(screen.getByLabelText('✎ 自由行动')).not.toBeDisabled()
     fireEvent.change(screen.getByLabelText('✎ 自由行动'), { target: { value: 'The scout inspects the door' } })
     fireEvent.click(screen.getByRole('button', { name: '发送自由行动' }))
-    await waitFor(() => expect(actionMock).toHaveBeenCalledWith(expect.objectContaining({ character_id: 'scout' })))
+    await waitFor(() => expect(actionMock).toHaveBeenCalledWith(expect.objectContaining({ character_id: 'scout' }), actionStreamCallbacks))
     cleanup()
   })
 
@@ -908,7 +942,7 @@ describe('Adventure render smoke', () => {
         action_source: 'system_action',
         action_text: expect.stringContaining('察觉检定 成功'),
         resolution_id: 'check-success',
-      }))
+      }), actionStreamCallbacks)
     }, { timeout: 1500 })
     const payload = actionMock.mock.calls.find(([call]) => call.resolution_id === 'check-success')[0]
     expect(payload.action_text).toContain('20 vs DC12')
@@ -983,7 +1017,7 @@ describe('Adventure render smoke', () => {
         action_source: 'system_action',
         action_text: expect.stringContaining('调查检定 失败'),
         resolution_id: 'check-failure',
-      }))
+      }), actionStreamCallbacks)
     }, { timeout: 1500 })
     const payload = actionMock.mock.calls.find(([call]) => call.resolution_id === 'check-failure')[0]
     expect(payload.action_text).toContain('5 vs DC14')
@@ -1193,7 +1227,7 @@ describe('Adventure render smoke', () => {
         session_id: 'sess-1',
         action_text: '伸手触碰低处的符文',
         action_source: 'ai_generated_choice',
-      }))
+      }), actionStreamCallbacks)
     })
 
     cleanup()
@@ -1289,7 +1323,7 @@ describe('Adventure render smoke', () => {
         session_id: 'sess-1',
         action_text: '我撬开后门。',
         action_source: 'human_input',
-      }))
+      }), actionStreamCallbacks)
     })
     const payload = actionMock.mock.calls[0][0]
     expect(payload.idempotency_key).toEqual(expect.any(String))

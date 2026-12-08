@@ -787,6 +787,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/game/action/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Player Action Stream */
+        post: operations["player_action_stream_game_action_stream_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/game/combat/{session_id}": {
         parameters: {
             query?: never;
@@ -7813,6 +7830,52 @@ export interface components {
              */
             scope: "wizard_0_4";
         };
+        /** StageCue */
+        StageCue: {
+            /** Actor Character Id */
+            actor_character_id: string;
+            /** Actor Name */
+            actor_name: string;
+            /** Cue Text */
+            cue_text: string;
+            /** Focus Speaker Name */
+            focus_speaker_name: string;
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "explore" | "resolve_check";
+            /** Scene Name */
+            scene_name: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "stage_cue";
+        };
+        /** StreamFinal */
+        StreamFinal: {
+            response: components["schemas"]["PlayerActionResponse"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "final";
+        };
+        /** StreamNarrativeBeat */
+        StreamNarrativeBeat: {
+            /** Beat Index */
+            beat_index: number;
+            /** Delta Text */
+            delta_text: string;
+            /** Narrative So Far */
+            narrative_so_far: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "narrative_beat";
+        };
         /** SubclassChoiceDefinition */
         SubclassChoiceDefinition: {
             /** Default */
@@ -9674,6 +9737,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlayerActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    player_action_stream_game_action_stream_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayerActionRequest"];
+            };
+        };
+        responses: {
+            /** @description One action stream frame per NDJSON line */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": string;
                 };
             };
             /** @description Validation Error */

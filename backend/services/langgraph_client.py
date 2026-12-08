@@ -52,6 +52,18 @@ class LangGraphClient:
             session_id=conversation_id,
         )
 
+    async def call_dm_agent_stream(self, *, on_narrative_beat, committed_history, **inputs) -> dict:
+        # Scope the callback and the viewer-safe history to this graph invocation.
+        from services.graphs.dm_agent_nodes import committed_stream_history, narrative_beat_callback
+
+        history_token = committed_stream_history.set(committed_history)
+        beat_token = narrative_beat_callback.set(on_narrative_beat)
+        try:
+            return await self.call_dm_agent(**inputs)
+        finally:
+            narrative_beat_callback.reset(beat_token)
+            committed_stream_history.reset(history_token)
+
     async def generate_campaign_state(
         self,
         log_text: str,

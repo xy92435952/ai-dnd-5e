@@ -52,6 +52,36 @@ beforeEach(() => {
 
 
 describe('useDialogueWsSync', () => {
+  it('only previews visible remote beats, deduplicates them, and finalizes the same stream', () => {
+    const deps = makeDeps({ pushStreamNarrative: vi.fn(), finalizeStream: vi.fn(), abortStream: vi.fn() })
+    const { result } = renderHook(() => useDialogueWsSync(deps))
+    const beat = { type: 'dm_stream_beat', by_user_id: 'other', stream_id: 'draft', beat_index: 0,
+      narrative_so_far: '第一句。', visibility: { scope: 'private', visible_to_user_ids: ['me'] } }
+    act(() => {
+      result.current({ ...beat, by_user_id: 'me' })
+      result.current({ ...beat, visibility: { scope: 'private', visible_to_user_ids: [] } })
+      result.current(beat)
+      result.current(beat)
+      result.current({ ...beat, beat_index: 1, narrative_so_far: '第一句。第二句。' })
+    })
+    expect(deps.pushStreamNarrative.mock.calls.map(([text]) => text)).toEqual(['第一句。', '第一句。第二句。'])
+    expect(deps.loadSession).not.toHaveBeenCalled()
+
+    act(() => result.current({ ...beat, type: 'dm_responded', session_revision: 2, narrative: '第一句。第二句。' }))
+    expect(deps.finalizeStream).toHaveBeenCalledExactlyOnceWith([{ role: 'dm', text: 'hi', visibility: beat.visibility }],
+      '第一句。第二句。')
+    expect(deps.enterDialogueStage).not.toHaveBeenCalled()
+    expect(deps.loadSession).toHaveBeenCalledTimes(1)
+
+    const next = { ...beat, stream_id: 'new' }
+    act(() => {
+      result.current(next)
+      result.current({ ...beat, type: 'dm_stream_abort' })
+      result.current({ ...next, type: 'dm_stream_abort' })
+    })
+    expect(deps.abortStream).toHaveBeenCalledTimes(1)
+  })
+
   it('dm_thinking_start: 别人触发 → setIsLoading(true)', () => {
     const deps = makeDeps()
     const { result } = renderHook(() => useDialogueWsSync(deps))

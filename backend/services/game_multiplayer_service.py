@@ -151,15 +151,33 @@ async def send_dm_responded_with_visibility(
     event,
     visibility: Optional[dict] = None,
 ) -> None:
-    """Broadcast a DM response, respecting optional multiplayer visibility."""
+    """Publish the authoritative, revisioned DM result."""
+    from services.ws_manager import ws_manager
+
+    event = event.with_revisions(session_revision=session.session_revision)
+    visibility = visibility or {}
+    if getattr(event, 'stream_id', None):
+        await send_visible_dm_event(session.id, event, visibility)
+        return
+    visible_to = visibility.get('visible_to_user_ids') or []
+    if session.is_multiplayer and visibility.get('scope') in {'group', 'private'} and visible_to:
+        await send_visible_dm_event(session.id, event, visibility)
+        return
+    await ws_manager.broadcast(session.id, event)
+
+
+async def send_visible_dm_event(session_id, event, visibility=None, *, exclude_user_id=None):
+    """Deliver a DM event without changing its revision or widening its audience."""
+    import asyncio
+
     from services.ws_manager import ws_manager
 
     visibility = visibility or {}
-    event = event.with_revisions(session_revision=session.session_revision)
-    visible_to = list(visibility.get("visible_to_user_ids") or [])
-    scope = visibility.get("scope") or "party"
-    if session.is_multiplayer and scope in {"group", "private"} and visible_to:
-        for target_user_id in visible_to:
-            await ws_manager.send_to_user(session.id, target_user_id, event)
-        return
-    await ws_manager.broadcast(session.id, event)
+    visible_to = visibility.get('visible_to_user_ids') or []
+    if not visible_to and visibility.get('scope') not in {'private', 'group'}:
+        if exclude_user_id is None:
+            await ws_manager.broadcast(session_id, event)
+            return
+        visible_to = await ws_manager.online_users(session_id)
+    await asyncio.gather(*(ws_manager.send_to_user(session_id, uid, event)
+                           for uid in dict.fromkeys(visible_to) if uid != exclude_user_id))

@@ -108,6 +108,7 @@ export interface WSError extends WSEventEnvelope {
 
 export interface DMThinkingStart extends WSEventEnvelope {
   type: 'dm_thinking_start'
+  stream_id?: string
   by_user_id: string
   action_text: string
   redacted?: boolean
@@ -120,6 +121,7 @@ export interface DMResponded extends WSEventEnvelope {
   type: 'dm_responded'
   by_user_id: string
   action_type: string
+  stream_id?: string
   narrative: string
   companion_reactions: string
   dice_display: unknown[]
@@ -140,6 +142,25 @@ export interface DMResponded extends WSEventEnvelope {
     group_id?: string | null
     visible_to_user_ids?: string[]
   }
+}
+
+export interface DMStreamBeat extends WSEventEnvelope {
+  type: 'dm_stream_beat'
+  session_revision?: null
+  by_user_id: string
+  stream_id: string
+  beat_index: number
+  delta_text: string
+  narrative_so_far: string
+  visibility: DMResponded['visibility']
+}
+
+export interface DMStreamAbort extends WSEventEnvelope {
+  type: 'dm_stream_abort'
+  session_revision?: null
+  by_user_id: string
+  stream_id: string
+  visibility: DMResponded['visibility']
 }
 
 export interface DMSpeakTurn extends WSEventEnvelope {
@@ -301,6 +322,8 @@ export type WSEvent =
   | WSError
   | DMThinkingStart
   | DMResponded
+  | DMStreamBeat
+  | DMStreamAbort
   | DMSpeakTurn
   | RoomStateUpdated
   | ExplorationReactionPrompt

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.deps import assert_can_act, assert_session_access, get_session_or_404, get_user_id
+from api.game_routes.action_stream import ActionStreamingResponse, current_action_stream, stream_player_action
 from api.game_routes.action_multiplayer import (
     assert_current_speaker as _assert_current_speaker,
     handle_multiplayer_table_only_result as _handle_multiplayer_table_only_result,
@@ -18,6 +19,7 @@ from api.game_routes.action_runtime import (
 )
 from database import get_db
 from models import Character, GameLog, Module, Session
+from schemas.action_stream import ActionStreamFrame
 from schemas.game_requests import AITakeoverRequest, PlayerActionRequest
 from schemas.game_responses import PlayerActionResponse
 from services.character_roster import CharacterRoster
@@ -86,13 +88,37 @@ async def player_action(
         return project_exploration_logs(response, viewer_user_id=user_id)
 
 
+@router.post(
+    '/action/stream', status_code=200, response_class=ActionStreamingResponse, response_model=ActionStreamFrame,
+    responses={200: {
+        'description': 'One action stream frame per NDJSON line',
+        'content': {'application/x-ndjson': {'x-ndjson-line-schema': {
+            'oneOf': [{'$ref': f'#/components/schemas/{name}'}
+                      for name in ('StageCue', 'StreamNarrativeBeat', 'StreamFinal')],
+            'discriminator': {'propertyName': 'type', 'mapping': {
+                'stage_cue': '#/components/schemas/StageCue',
+                'narrative_beat': '#/components/schemas/StreamNarrativeBeat',
+                'final': '#/components/schemas/StreamFinal',
+            }},
+        }}},
+    }},
+)
+async def player_action_stream(
+    req: PlayerActionRequest, db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id),
+):
+    return await stream_player_action(req, db, user_id, _player_action_locked)
+
+
 async def _player_action_locked(req, db, user_id):
+    stream = current_action_stream.get()
     try:
         session = await get_session_or_404(req.session_id,db)
         await assert_session_access(session,user_id,db)
         from services.character_control_service import reconcile_pending_control
         await reconcile_pending_control(db, session)
         key = normalize_idempotency_key(req.idempotency_key)
+        if stream and not key:
+            raise HTTPException(422, '流式行动需要原请求编号')
         if not key and not session.combat_active:
             from services.narrative_activity_service import has_coordinated_casting
             if has_coordinated_casting(session):
@@ -176,10 +202,14 @@ async def _player_action_locked(req, db, user_id):
             return await _run_player_action_idempotently(req=req, db=db, user_id=user_id, key=key)
         return await _run_player_action(req=req, db=db, user_id=user_id)
     except asyncio.CancelledError:
-        await asyncio.shield(_clear_failed_action_dm_thinking(db, req.session_id, user_id))
+        if not stream:
+            await asyncio.shield(_clear_failed_action_dm_thinking(db, req.session_id, user_id))
         raise
     except Exception:
-        await _clear_failed_action_dm_thinking(db, req.session_id, user_id)
+        if stream:
+            await db.rollback()
+        else:
+            await _clear_failed_action_dm_thinking(db, req.session_id, user_id)
         raise
 
 
@@ -217,6 +247,7 @@ async def _run_player_action_idempotently(
     session = await get_session_or_404(req.session_id, db)
     await assert_session_access(session, user_id, db)
     session_id = session.id
+    stream = current_action_stream.get()
     fingerprint = action_payload_fingerprint(
         session_id=session_id,
         user_id=user_id,
@@ -227,13 +258,18 @@ async def _run_player_action_idempotently(
 
     async with action_idempotency_lock(session_id, user_id, key):
         await db.refresh(session)
-        if req.resolution_id:
+        if req.resolution_id and not stream:
             from services.character_control_service import reconcile_pending_control
             await reconcile_pending_control(db, session)
         cached = get_cached_action_response(session, key=key, fingerprint=fingerprint, viewer_user_id=user_id)
         if cached is not None:
             return cached
-        await persist_pending_record(db, session, key=key, fingerprint=fingerprint, user_id=user_id)
+        try:
+            await persist_pending_record(db, session, key=key, fingerprint=fingerprint, user_id=user_id)
+        except (asyncio.CancelledError, Exception):
+            if stream:
+                await clear_pending_record(db, session_id, key=key, fingerprint=fingerprint)
+            raise
     completed_in_business_transaction = False
 
     async def complete_in_business_transaction(response: dict, *, combat_attack_receipt=None) -> None:
@@ -252,6 +288,9 @@ async def _run_player_action_idempotently(
         completed_in_business_transaction = True
 
     try:
+        if stream:
+            from services.character_control_service import reconcile_pending_control
+            await reconcile_pending_control(db, session)
         result = await _run_player_action(
             req=req,
             db=db,
@@ -272,8 +311,17 @@ async def _run_player_action_idempotently(
             response=normalized_result,
         )
         return result
+    except asyncio.CancelledError:
+        if stream:
+            await clear_pending_record(db, session_id, key=key, fingerprint=fingerprint)
+        raise
     except Exception:
         await clear_pending_record(db, session_id, key=key, fingerprint=fingerprint)
+        if stream and completed_in_business_transaction:
+            fresh = await db.get(Session, session_id)
+            from services.game_action_idempotency_service import action_receipt_status
+            if fresh and action_receipt_status(fresh, key=key, user_id=user_id) == 'completed':
+                return get_cached_action_response(fresh, key=key, fingerprint=fingerprint, viewer_user_id=user_id)
         raise
 
 
@@ -290,6 +338,8 @@ async def _run_player_action(
     action_source = normalize_action_source(session, req.action_text, req.action_source)
     effective_action_text = req.action_text
     multiplayer_decision = None
+    stream = current_action_stream.get()
+    stream_exploration = stream and not session.combat_active
 
     async def prepare_action_commit(response: dict, *, combat_attack_receipt=None) -> None:
         close_hit_dice_window(session)
@@ -304,7 +354,10 @@ async def _run_player_action(
                 await before_commit(response)
 
     if session.is_multiplayer:
-        await room_service.update_heartbeat(db, session.id, user_id)
+        if stream_exploration:
+            await room_service.update_heartbeat(db, session.id, user_id, commit=False)
+        else:
+            await room_service.update_heartbeat(db, session.id, user_id)
         player = (
             await db.get(Character, require_check(session, req.resolution_id, user_id=user_id).actor_character_id)
             if req.resolution_id else await db.get(Character, req.character_id) if req.character_id
@@ -315,12 +368,16 @@ async def _run_player_action(
                 await assert_can_act(session, user_id, player.id, db, require_current_turn=False)
             if not req.resolution_id:
                 _assert_current_speaker(session, user_id)
+            fast_choice = stream_exploration and await _start_exploration_stream(
+                db, req, session, module, player, user_id, action_source, stream,
+            )
             if not req.resolution_id and not is_stage8_public_combat_sync_action(req.action_text):
                 multiplayer_decision = await _run_multiplayer_table_gate(
                     db=db,
                     session=session,
                     user_id=user_id,
                     req=req,
+                    **({'deterministic_only': True} if fast_choice else {}),
                 )
                 if not multiplayer_decision.should_call_base_dm:
                     return await _handle_multiplayer_table_only_result(
@@ -332,20 +389,12 @@ async def _run_player_action(
                         before_commit=prepare_action_commit,
                     )
                 effective_action_text = multiplayer_decision.effective_action_text or req.action_text
-        dm_thinking = await start_dm_thinking(
-            db,
-            session,
-            actor_user_id=user_id,
-            action_text=req.action_text,
-        )
-        party_groups = ((session.game_state or {}).get("multiplayer", {}) or {}).get("party_groups") or []
-        await _broadcast_dm_thinking(
-            session.id,
-            user_id,
-            req.action_text,
-            dm_thinking=dm_thinking,
-            party_groups=party_groups,
-        )
+        if not stream_exploration:
+            dm_thinking = await start_dm_thinking(db, session, actor_user_id=user_id, action_text=req.action_text)
+            party_groups = ((session.game_state or {}).get("multiplayer", {}) or {}).get("party_groups") or []
+            await _broadcast_dm_thinking(
+                session.id, user_id, req.action_text, dm_thinking=dm_thinking, party_groups=party_groups,
+            )
     else:
         player = await db.get(Character, (
             require_check(session, req.resolution_id, user_id=user_id).actor_character_id
@@ -353,6 +402,8 @@ async def _run_player_action(
         ))
         if not session.combat_active and player:
             await assert_can_act(session, user_id, player.id, db, require_current_turn=False)
+        if stream_exploration:
+            await _start_exploration_stream(db, req, session, module, player, user_id, action_source, stream)
 
     roster = CharacterRoster(db, session)
     characters = await roster.party()
@@ -363,6 +414,10 @@ async def _run_player_action(
         if choice_actor and choice_actor != player.id:
             raise HTTPException(409, "这些选项属于上一位行动角色，请为当前角色重新声明行动")
     combat_state = await _load_latest_combat_state(db, session.id) if session.combat_active else None
+    if stream and stream.started:
+        audience = (require_check(session, req.resolution_id, user_id=user_id).visibility if req.resolution_id
+                    else multiplayer_decision.visibility if multiplayer_decision else {})
+        await stream.load_committed_history(db, audience)
 
     db.add(GameLog(
         session_id=req.session_id,
@@ -489,6 +544,49 @@ async def _run_player_action(
         room_decision={name: getattr(multiplayer_decision, name, default) for name, default in (
             ('clear_pending_group_ids', []), ('room_updates', {}))} if multiplayer_decision else None,
     )
+
+
+async def _start_exploration_stream(db, req, session, module, actor, user_id, source, stream):
+    from services.adjudication_service import choice_check_proposal
+    from services.banishment_world_service import present_in_scene
+
+    party = await CharacterRoster(db, session).party()
+    if actor is None or actor.id not in {character.id for character in party}:
+        raise HTTPException(403, '行动角色不在本队伍中')
+    if not present_in_scene(actor, session):
+        raise HTTPException(409, '该角色不在当前场景，请切换至在场队员继续冒险；离场不会删除角色。')
+    if source == 'ai_generated_choice':
+        choice_actor = ((session.game_state or {}).get('last_turn') or {}).get('last_actor_character_id')
+        if choice_actor and choice_actor != actor.id:
+            raise HTTPException(409, '这些选项属于上一位行动角色，请为当前角色重新声明行动')
+        if choice_check_proposal(session, req.action_text):
+            return True
+    await start_dm_thinking(db, session, actor_user_id=user_id, action_text=req.action_text, commit=False)
+    scene, focus = _stage_subject(session, module, actor, req.action_text)
+    stream.cue(session=session, actor=actor, continuation=bool(req.resolution_id), scene=scene, focus=focus)
+    return False
+
+
+def _stage_subject(session, module, actor, action_text):
+    from services.entity_visual_service import public_npc_portraits
+    from services.gameplay_domain import public_gameplay_state
+    from services.module_content import get_module_content
+    from services.world_state_service import current_location_id
+
+    location = current_location_id(session)
+    scene = session.current_scene or '当前场景'
+    if not location:
+        return scene, actor.name
+    public_state = public_gameplay_state(session, viewer_character_id=actor.id)
+    entity = public_state.get('world', {}).get('entities', {}).get(location, {})
+    if entity.get('name'):
+        scene = entity['name']
+    people = public_npc_portraits(get_module_content(module), public_state, viewer_character_id=actor.id)
+    for person in people:
+        if (person.get('location_id') == location and not person.get('banishment') and person.get('name')
+                and person['name'].casefold() in action_text.casefold()):
+            return scene, person['name']
+    return scene, actor.name
 
 
 @router.post("/sessions/{session_id}/ai-takeover", response_model=PlayerActionResponse)

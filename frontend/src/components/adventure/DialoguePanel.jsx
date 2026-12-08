@@ -11,6 +11,9 @@ export default function DialoguePanel({
   dialogueIdx,
   typingText,
   typingDone,
+  isStreaming = false,
+  stageCue = null,
+  waitingForStream = false,
   onAdvanceDialogue,
   onFinishDialogue,
   logs,
@@ -46,7 +49,7 @@ export default function DialoguePanel({
   const visibleLogs = dialogueMode === 'chat' ? recentLogs : recentLogs.filter(entry => entry.role === 'whisper')
   const earlierLogs = logs.slice(0, recentStart)
   const pendingDecision = Boolean(pendingCheck || pendingExplorationReaction)
-  const hideResponse = dialogueMode === 'stage' && !pendingDecision
+  const hideResponse = dialogueMode === 'stage' && !pendingDecision && !stageCue
   return (
     <div
       className={`adventure-dialogue-panel${hideResponse ? ' playing' : ''}`}
@@ -64,9 +67,10 @@ export default function DialoguePanel({
           dialogueIdx={dialogueIdx}
           typingText={typingText}
           typingDone={typingDone}
+          waitingForStream={waitingForStream}
           onAdvanceDialogue={onAdvanceDialogue}
         />
-        {onFinishDialogue && <button className="btn-fantasy adventure-stage-finish" onClick={onFinishDialogue}>阅读完整叙事并行动 →</button>}
+        {onFinishDialogue && !isStreaming && !stageCue && <button className="btn-fantasy adventure-stage-finish" onClick={onFinishDialogue}>阅读完整叙事并行动 →</button>}
       </>)}
 
       {(dialogueMode === 'chat' || visibleLogs.length > 0) && (
@@ -97,6 +101,7 @@ export default function DialoguePanel({
 
       <div id="adventure-response" tabIndex={-1} className={`crpg-dialogue dialogue-response-shell ${hideResponse ? 'hidden' : ''}`}>
         <DialogueResponseBox
+          stageCue={stageCue}
           pendingCheck={pendingCheck}
           pendingExplorationReaction={pendingExplorationReaction}
           checkRolling={checkRolling}

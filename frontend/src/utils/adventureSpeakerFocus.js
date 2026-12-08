@@ -186,12 +186,16 @@ export function buildStageFocusCandidates({ people = [], partyCharacters = [], l
 }
 
 export function resolveAdventureSpeakerStage({
-  dialogueMode, dialogueQueue = [], dialogueIdx = 0, logs = [], people = [], partyCharacters = [], manualFocusKey = '',
+  dialogueMode, dialogueQueue = [], dialogueIdx = 0, logs = [], people = [], partyCharacters = [], manualFocusKey = '', stageCue = null,
 } = {}) {
   const context = { people, partyCharacters }
   const stageSpeaker = dialogueMode === 'stage' ? detectStageSpeaker(dialogueQueue[dialogueIdx], context) : null
   const logSpeakers = recentLogSpeakers(logs, context)
-  const autoSpeaker = stageSpeaker || logSpeakers[0]
+  const cueName = stageCue?.focus_speaker_name
+  const cuePlayer = cueName && partyCharacters.find(character => character.name === cueName
+    && String(character.id) === String(stageCue.actor_character_id))
+  const cueEntity = cuePlayer || (cueName && publicSpeaker({ role: 'npc', speaker: cueName }, people))
+  const autoSpeaker = toSpeaker(cueEntity, { isPartyMember: Boolean(cuePlayer) }) || stageSpeaker || logSpeakers[0]
   const historicWhisper = manualFocusKey.startsWith('whisper:')
     ? detectLogSpeaker({ entry: logs.find(entry => entry.role === 'whisper'
       && `whisper:${entry.id || entry.dice_result?.character_id}` === manualFocusKey), ...context })

@@ -57,11 +57,12 @@ async def run_multiplayer_dm_agent(
     actor_user_id: str,
     action_text: str,
     table_decider: TableDecider | None = None,
+    deterministic_only: bool = False,
 ) -> MultiplayerDMDecision:
     """Build the effective action text and room updates for a multiplayer turn."""
     context = await build_multiplayer_dm_context(db, session, actor_user_id)
     v1_decision = _build_deterministic_decision(action_text, context)
-    if not _should_use_table_decision(context, action_text):
+    if deterministic_only or not _should_use_table_decision(context, action_text):
         return v1_decision
 
     try:

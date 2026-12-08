@@ -95,6 +95,9 @@ def wrap_final_state(final_state: dict, session_id: str | None = None) -> dict:
         "campaign_delta": result_data.get("campaign_delta", {}),
     }
 
+    if 'skill_whispers' in result_data:
+        wrapped_result['skill_whispers'] = result_data['skill_whispers']
+
     return {
         "result": json.dumps(wrapped_result, ensure_ascii=False),
         "action_type": wrapped_result["action_type"],

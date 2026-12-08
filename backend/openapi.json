@@ -14620,6 +14620,101 @@
         "title": "SpellSourcePolicy",
         "type": "object"
       },
+      "StageCue": {
+        "properties": {
+          "actor_character_id": {
+            "title": "Actor Character Id",
+            "type": "string"
+          },
+          "actor_name": {
+            "title": "Actor Name",
+            "type": "string"
+          },
+          "cue_text": {
+            "title": "Cue Text",
+            "type": "string"
+          },
+          "focus_speaker_name": {
+            "title": "Focus Speaker Name",
+            "type": "string"
+          },
+          "phase": {
+            "enum": [
+              "explore",
+              "resolve_check"
+            ],
+            "title": "Phase",
+            "type": "string"
+          },
+          "scene_name": {
+            "title": "Scene Name",
+            "type": "string"
+          },
+          "type": {
+            "const": "stage_cue",
+            "default": "stage_cue",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "phase",
+          "actor_character_id",
+          "actor_name",
+          "scene_name",
+          "focus_speaker_name",
+          "cue_text"
+        ],
+        "title": "StageCue",
+        "type": "object"
+      },
+      "StreamFinal": {
+        "properties": {
+          "response": {
+            "$ref": "#/components/schemas/PlayerActionResponse"
+          },
+          "type": {
+            "const": "final",
+            "default": "final",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "response"
+        ],
+        "title": "StreamFinal",
+        "type": "object"
+      },
+      "StreamNarrativeBeat": {
+        "properties": {
+          "beat_index": {
+            "title": "Beat Index",
+            "type": "integer"
+          },
+          "delta_text": {
+            "title": "Delta Text",
+            "type": "string"
+          },
+          "narrative_so_far": {
+            "title": "Narrative So Far",
+            "type": "string"
+          },
+          "type": {
+            "const": "narrative_beat",
+            "default": "narrative_beat",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "beat_index",
+          "delta_text",
+          "narrative_so_far"
+        ],
+        "title": "StreamNarrativeBeat",
+        "type": "object"
+      },
       "SubclassChoiceDefinition": {
         "properties": {
           "default": {
@@ -17751,6 +17846,68 @@
           }
         },
         "summary": "Player Action",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/action/stream": {
+      "post": {
+        "operationId": "player_action_stream_game_action_stream_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayerActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string"
+                },
+                "x-ndjson-line-schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "final": "#/components/schemas/StreamFinal",
+                      "narrative_beat": "#/components/schemas/StreamNarrativeBeat",
+                      "stage_cue": "#/components/schemas/StageCue"
+                    },
+                    "propertyName": "type"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/StageCue"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StreamNarrativeBeat"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StreamFinal"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "One action stream frame per NDJSON line"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Player Action Stream",
         "tags": [
           "game"
         ]

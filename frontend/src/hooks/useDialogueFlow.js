@@ -23,6 +23,27 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+function reconcileStreamQueue(preview, finalQueue, narrative) {
+  if (!preview.queue.length || !finalQueue.length) return finalQueue
+  const finalText = narrative ?? finalQueue.filter(segment => segment.role !== 'companion').map(segment => segment.text).join('')
+  const retained = preview.beats.filter((_, index) => preview.prefixes[index].length <= finalText.trim().length
+    && finalText.trim().startsWith(preview.prefixes[index]))
+  if (!retained.length) return finalQueue
+  const prefix = preview.prefixes[retained.length - 1]
+  const tail = finalText.trim().slice(prefix.length)
+  const queue = [...retained.flat(), ...preview.buildQueue(tail)]
+  const metadata = finalQueue.find(segment => segment.role === 'dm') || {}
+  const reactions = finalQueue.flatMap(segment => segment.companionReactions || [])
+  const reactionIndex = queue.findLastIndex(segment => segment.role === 'dm')
+  return queue.map((segment, index) => {
+    const { visibility, table_reason, table_decision } = metadata
+    const enriched = segment.role === 'dm' ? { ...segment, visibility, table_reason, table_decision } : segment
+    return reactions.length && index === (reactionIndex < 0 ? queue.length - 1 : reactionIndex)
+      ? { ...enriched, companionReactions: reactions }
+      : enriched
+  })
+}
+
 export function useDialogueFlow({ addLog, recordSegments = true }) {
   const [dialogueMode, setDialogueMode] = useState('chat')   // 'chat' | 'stage'
   const [showHistory,  setShowHistory]  = useState(false)    // 对话史册视图独立开关
@@ -31,24 +52,89 @@ export function useDialogueFlow({ addLog, recordSegments = true }) {
   const [typingText,  setTypingText]    = useState('')
   const [typingDone,  setTypingDone]    = useState(true)
   const typingTimerRef = useRef(null)
+  const streamRef = useRef(null)
+  const [isStreaming, setIsStreaming] = useState(false)
+  const [stageCue, setStageCue] = useState(null)
+  const [presentation, setPresentation] = useState(0)
 
   // 启动剧场模式。外部构造好 queue 后调这个。
   const enterStage = useCallback((queue) => {
     if (!Array.isArray(queue) || queue.length === 0) return
+    streamRef.current = null
+    setStageCue(null)
+    setIsStreaming(false)
     setDialogueQueue(queue)
     setDialogueIdx(0)
+    setPresentation(value => value + 1)
     setDialogueMode('stage')
   }, [])
 
+  const beginStreamCue = useCallback(cue => setStageCue(cue), [])
+  const pushStreamNarrative = useCallback((narrative, buildQueue) => {
+    const previous = streamRef.current
+    if (typeof narrative !== 'string' || (previous && !narrative.startsWith(previous.narrative))) return
+    const delta = narrative.slice(previous?.narrative.length || 0)
+    const segments = buildQueue(delta)
+    if (!segments.length) return
+    const queue = [...(previous?.queue || []), ...segments]
+    streamRef.current = {
+      narrative, queue, buildQueue,
+      beats: [...(previous?.beats || []), segments],
+      prefixes: [...(previous?.prefixes || []), narrative.trim()],
+    }
+    setStageCue(null)
+    setIsStreaming(true)
+    setDialogueQueue(queue)
+    if (!previous) {
+      setDialogueIdx(0)
+      setPresentation(value => value + 1)
+      setDialogueMode('stage')
+    }
+  }, [])
+
+  const resetStage = useCallback(() => {
+    if (typingTimerRef.current) clearTimeout(typingTimerRef.current)
+    setDialogueMode('chat')
+    setDialogueQueue([])
+    setDialogueIdx(0)
+    setTypingText('')
+    setTypingDone(true)
+  }, [])
+
+  const finalizeStream = useCallback((finalQueue, narrative) => {
+    const preview = streamRef.current
+    streamRef.current = null
+    setStageCue(null)
+    setIsStreaming(false)
+    if (!preview) {
+      enterStage(finalQueue)
+      return
+    }
+    const queue = reconcileStreamQueue(preview, finalQueue, narrative)
+    if (!queue.length) {
+      resetStage()
+      return
+    }
+    const firstChange = queue.findIndex((segment, index) => segment.text !== preview.queue[index]?.text)
+    setDialogueIdx(index => Math.min(index, firstChange < 0 ? queue.length - 1 : firstChange))
+    setDialogueQueue(queue)
+  }, [enterStage, resetStage])
+
+  const abortStream = useCallback(() => {
+    if (streamRef.current) resetStage()
+    streamRef.current = null
+    setStageCue(null)
+    setIsStreaming(false)
+  }, [resetStage])
+
+  const currentText = dialogueQueue[dialogueIdx]?.text
+
   // 打字机效果：每当 idx / queue 变化逐字显示当前段
   useEffect(() => {
-    if (dialogueMode !== 'stage') return
-    if (dialogueIdx >= dialogueQueue.length) return
-    const seg = dialogueQueue[dialogueIdx]
-    if (!seg) return
+    if (dialogueMode !== 'stage' || currentText == null) return
     setTypingText('')
     setTypingDone(false)
-    const full = seg.text || ''
+    const full = currentText
     const len = full.length
 
     // 极长文本：不走打字机，下一帧直接显示完整内容（靠 CSS 淡入）
@@ -73,7 +159,7 @@ export function useDialogueFlow({ addLog, recordSegments = true }) {
     }
     typingTimerRef.current = setTimeout(step, 60)
     return () => { if (typingTimerRef.current) clearTimeout(typingTimerRef.current) }
-  }, [dialogueMode, dialogueIdx, dialogueQueue])
+  }, [dialogueMode, dialogueIdx, currentText, presentation])
 
   // 推进：点击气泡 / 按空格 / 按回车
   const advance = useCallback(() => {
@@ -88,7 +174,7 @@ export function useDialogueFlow({ addLog, recordSegments = true }) {
     }
     // 字已打完 → 当前段入 log，推进下一段
     const seg = dialogueQueue[dialogueIdx]
-    if (seg && recordSegments) {
+    if (seg && recordSegments && !streamRef.current) {
       const extra = {}
       if (seg.visibility) extra.visibility = seg.visibility
       if (seg.table_reason) extra.table_reason = seg.table_reason
@@ -108,28 +194,17 @@ export function useDialogueFlow({ addLog, recordSegments = true }) {
     }
     const next = dialogueIdx + 1
     if (next >= dialogueQueue.length) {
-      // 队列播完 → 回到聊天模式
-      setDialogueMode('chat')
-      setDialogueQueue([])
-      setDialogueIdx(0)
-      setTypingText('')
-      setTypingDone(true)
+      if (!streamRef.current) resetStage()
     } else {
       setDialogueIdx(next)
     }
-  }, [dialogueMode, dialogueIdx, dialogueQueue, typingDone, addLog, recordSegments])
+  }, [dialogueMode, dialogueIdx, dialogueQueue, typingDone, addLog, recordSegments, resetStage])
 
   // 空格 / 回车推进
   // Only expose this shortcut when logs are already retained by the caller.
   const finishPresentation = useCallback(() => {
-    if (recordSegments) return
-    if (typingTimerRef.current) clearTimeout(typingTimerRef.current)
-    setDialogueMode('chat')
-    setDialogueQueue([])
-    setDialogueIdx(0)
-    setTypingText('')
-    setTypingDone(true)
-  }, [recordSegments])
+    if (!recordSegments && !streamRef.current) resetStage()
+  }, [recordSegments, resetStage])
 
   useEffect(() => {
     if (dialogueMode !== 'stage') return
@@ -152,6 +227,13 @@ export function useDialogueFlow({ addLog, recordSegments = true }) {
     typingText,
     typingDone,
     showHistory,
+    isStreaming,
+    stageCue,
+    waitingForStream: isStreaming && typingDone && dialogueIdx === dialogueQueue.length - 1,
+    beginStreamCue,
+    pushStreamNarrative,
+    finalizeStream,
+    abortStream,
     // 动作
     enterStage,
     advance,

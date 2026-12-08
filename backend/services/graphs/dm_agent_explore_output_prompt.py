@@ -3,7 +3,7 @@
 EXPLORE_OUTPUT_SECTION = """
 ## 严格输出格式
 下例展示可用字段，不是每轮都要填满的表格。只返回紧凑 JSON，避免为排版增加换行。
-必须提供 action_type、narrative、needs_check、state_delta、player_choices、companion_reactions；其余字段只在本轮确有对应事件时填写。
+JSON 顶层第一个键必须是 action_type，第二个键必须是 narrative。先完整输出公开叙事，再输出 needs_check、state_delta、player_choices、companion_reactions 等字段。其余字段只在本轮确有对应事件时填写。
 无检定时 needs_check 可仅为 {"required":false}；state_delta 只含实际变化，未使用的 traps、loot、characters、enemies、gold_changes 等数组一律省略，不能输出示例占位项。
 无任务/NPC/关系变化时省略 campaign_delta。不要重复未变化的全部世界实体、事实或任务；需要更新的单个实体仍须保留其有效字段。
 精简仅影响冗余内容，已发生的后果、时间代价、解锁事实和承诺不得省略。

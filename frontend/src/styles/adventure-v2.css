@@ -329,6 +329,45 @@
   cursor: wait;
 }
 
+/* The director cue appears before the first narrated beat. */
+.adventure-director-cue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  margin: 8px 0 12px;
+  padding: 9px 13px;
+  border: 1px solid rgba(192, 147, 79, 0.52);
+  border-radius: 7px;
+  background: linear-gradient(105deg, rgba(103, 62, 22, 0.68), rgba(39, 29, 22, 0.28));
+  color: #ead1a3;
+}
+
+.adventure-director-cue strong {
+  color: #ffd58e;
+}
+
+.adventure-director-cue,
+.adventure-stream-wait {
+  animation: adventure-director-breathe 1.8s ease-in-out infinite alternate;
+}
+
+.adventure-stream-wait {
+  color: #e3bc81;
+}
+
+@keyframes adventure-director-breathe {
+  from { opacity: 0.78; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adventure-director-cue,
+  .adventure-stream-wait {
+    animation: none;
+  }
+}
+
 /* 全面消除剧场演出气泡的旧暖棕底与合成中文斜体 */
 .stage-bubble,
 .stage-bubble .text,

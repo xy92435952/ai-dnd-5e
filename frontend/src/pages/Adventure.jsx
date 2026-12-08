@@ -149,6 +149,8 @@ export default function Adventure() {
   const {
     dialogueMode, dialogueQueue, dialogueIdx, typingText, typingDone,
     showHistory, setShowHistory,
+    isStreaming, stageCue, waitingForStream,
+    beginStreamCue, pushStreamNarrative, finalizeStream, abortStream,
     enterStage: enterDialogueStage,
     advance: advanceDialogue,
     finishPresentation,
@@ -233,7 +235,8 @@ export default function Adventure() {
     people: illustratedPeople,
     partyCharacters,
     manualFocusKey: stageFocusKey,
-  }), [dialogueMode, dialogueQueue, dialogueIdx, logs, illustratedPeople, partyCharacters, stageFocusKey])
+    stageCue,
+  }), [dialogueMode, dialogueQueue, dialogueIdx, logs, illustratedPeople, partyCharacters, stageFocusKey, stageCue])
 
   // 5. 多人 room 状态（只在 session 明确为多人时加载，单人 Demo 不产生 403 噪音）
   const { room, setRoom, refreshRoom } = useAdventureRoom(sessionId, {
@@ -253,30 +256,46 @@ export default function Adventure() {
   })
 
   // 7. 把 DM 响应拼成剧场队列（HTTP 响应和 WS dm_responded 都用这个）
-  const buildDialogueQueue = useCallback((text, options) => (
-    buildDialogueQueueFromText(text, options)
+  const buildDialogueQueue = useCallback((text, reactions, party) => (
+    buildDialogueQueueFromText(text, reactions, party)
   ), [])
 
   // 7. WS 事件处理 —— 整段 switch 抽到 useDialogueWsSync 里
   const onWsEvent = useDialogueWsSync({
     sessionId, myUserId, room, companions,
     buildDialogueQueue, enterDialogueStage, loadSession,
+    pushStreamNarrative, finalizeStream, abortStream,
     refreshRoom, setIsLoading, setRoom, setPendingExplorationReaction,
   })
 
-  const onRevisionedEvent = useCallback((event) => revisionSync.dispatchEvent(event, {
-    apply: onWsEvent,
-    refresh: () => Promise.all([
-      loadSession({ throwOnError: true }),
-      refreshRoom({ preserveOnError: true, throwOnError: true }),
-    ]),
-  }), [loadSession, onWsEvent, refreshRoom, revisionSync])
+  const onRevisionedEvent = useCallback(event => {
+    if (event.type === 'dm_stream_beat' || event.type === 'dm_stream_abort'
+        || (event.type === 'dm_thinking_start' && event.stream_id)) {
+      onWsEvent(event)
+      return
+    }
+    const status = revisionSync.dispatchEvent(event, {
+      apply: onWsEvent,
+      refresh: () => Promise.all([
+        loadSession({ throwOnError: true }),
+        refreshRoom({ preserveOnError: true, throwOnError: true }),
+      ]),
+    })
+    if (event.type === 'dm_responded' && event.stream_id) {
+      const discardPreview = () => onWsEvent({ ...event, type: 'dm_stream_abort' })
+      if (status?.reason === 'stale_revision') discardPreview()
+      else if (status?.then) void status.then(discardPreview, discardPreview)
+    }
+  }, [loadSession, onWsEvent, refreshRoom, revisionSync])
 
   const isMultiplayerSession = session?.is_multiplayer === true
   const { connected: wsConnected, status: wsStatus, send: wsSend } = useWebSocket(
     isMultiplayerSession ? sessionId : null,
     onRevisionedEvent,
   )
+  useEffect(() => {
+    if (!wsConnected) onWsEvent({ type: 'dm_stream_disconnect' })
+  }, [onWsEvent, wsConnected])
   const sessionRevisionStatus = revisionSync.syncStatus.session
   const sessionRevisionBlocked = revisionSync.isDomainBlocked('session')
   const multiplayerSyncBlocked = isMultiplayerSession && (
@@ -387,6 +406,10 @@ export default function Adventure() {
     loadSession,
     buildDialogueQueue,
     enterDialogueStage,
+    beginStreamCue,
+    pushStreamNarrative,
+    finalizeStream,
+    abortStream,
     rollPending,
     actionBlockedReason,
     actorBlockedReason,
@@ -763,6 +786,9 @@ export default function Adventure() {
             dialogueIdx={dialogueIdx}
             typingText={typingText}
             typingDone={typingDone}
+            isStreaming={isStreaming}
+            stageCue={stageCue}
+            waitingForStream={waitingForStream}
             onAdvanceDialogue={advanceDialogue}
             onFinishDialogue={finishPresentation}
             logs={logs}

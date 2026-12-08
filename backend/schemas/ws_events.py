@@ -134,6 +134,7 @@ class DMThinkingStart(_BaseEvent):
     group_id: Optional[str] = None
     started_at: Optional[str] = None
     action_text: str        # 简短预览（<= 80 字符）
+    stream_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class DMResponded(_BaseEvent):
@@ -149,6 +150,24 @@ class DMResponded(_BaseEvent):
     visibility: dict = Field(default_factory=dict)
     table_reason: str = ""
     table_decision: dict = Field(default_factory=dict)
+    stream_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
+
+
+class DMStreamBeat(_BaseEvent):
+    type: Literal['dm_stream_beat'] = 'dm_stream_beat'
+    by_user_id: str
+    stream_id: str
+    beat_index: int
+    delta_text: str
+    narrative_so_far: str
+    visibility: dict = Field(default_factory=dict)
+
+
+class DMStreamAbort(_BaseEvent):
+    type: Literal['dm_stream_abort'] = 'dm_stream_abort'
+    by_user_id: str
+    stream_id: str
+    visibility: dict = Field(default_factory=dict)
 
 
 class DMSpeakTurn(_BaseEvent):
@@ -319,7 +338,7 @@ WSEvent = Union[
     MemberJoined, MemberLeft, RoomDissolved, GameStarted,
     AiCompanionsFilled, MemberKicked, HostTransferred, CharacterClaimed,
     MemberOnline, MemberOffline, Typing, WSError,
-    DMThinkingStart, DMResponded, DMSpeakTurn, RoomStateUpdated,
+    DMThinkingStart, DMResponded, DMStreamBeat, DMStreamAbort, DMSpeakTurn, RoomStateUpdated,
     ExplorationReactionPrompt, GameplayUpdated,
     CombatUpdate, TurnChanged, EntityMoved,
 ]
@@ -329,7 +348,7 @@ WS_EVENT_TYPES = frozenset({
     "member_joined", "member_left", "room_dissolved", "game_started",
     "ai_companions_filled", "member_kicked", "host_transferred", "character_claimed",
     "member_online", "member_offline", "typing", "error",
-    "dm_thinking_start", "dm_responded", "dm_speak_turn", "room_state_updated",
+    "dm_thinking_start", "dm_responded", "dm_stream_beat", "dm_stream_abort", "dm_speak_turn", "room_state_updated",
     "exploration_reaction_prompt", "gameplay_updated",
     "combat_update", "turn_changed", "entity_moved",
 })
@@ -343,7 +362,7 @@ __all__ = [
     # 在线
     "MemberOnline", "MemberOffline", "Typing", "WSError",
     # DM
-    "DMThinkingStart", "DMResponded", "DMSpeakTurn", "RoomStateUpdated",
+    "DMThinkingStart", "DMResponded", "DMStreamBeat", "DMStreamAbort", "DMSpeakTurn", "RoomStateUpdated",
     "ExplorationReactionPrompt", "GameplayUpdated",
     # 战斗
     "CombatUpdate", "TurnChanged", "EntityMoved",

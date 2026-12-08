@@ -109,6 +109,10 @@ export function useAdventureActions({
   loadSession,
   buildDialogueQueue,
   enterDialogueStage,
+  beginStreamCue,
+  pushStreamNarrative,
+  finalizeStream,
+  abortStream,
   rollPending,
   onRestResult,
   actionBlockedReason = '',
@@ -158,16 +162,24 @@ export function useAdventureActions({
     setIsLoading(true)
     addLog('player', text, 'narrative')
     try {
-      const resp = await gameApi.action({
+      const command = {
         session_id: sessionId,
         ...(!options.resolutionId && actorId ? { character_id: actorId } : {}),
         action_text: text,
         action_source: options.actionSource || 'human_input',
         idempotency_key: options.idempotencyKey || createActionIdempotencyKey(sessionId),
         ...(options.resolutionId ? { resolution_id: options.resolutionId } : {}),
-      })
+      }
+      const resp = beginStreamCue && pushStreamNarrative
+        ? await gameApi.action(command, {
+          onStageCue: beginStreamCue,
+          onNarrativeBeat: beat => pushStreamNarrative(beat.narrative_so_far,
+            text => buildDialogueQueue(text, '', companions)),
+        })
+        : await gameApi.action(command)
 
       if (resp.retryable) {
+        abortStream?.()
         if (!options.resolutionId) setInput(text)
         // The persisted recovery card owns this failure. Keep technical/model
         // output out of the story and retain the check/choices for continuation.
@@ -212,9 +224,8 @@ export function useAdventureActions({
       if (resp.needs_check?.required) setPendingCheck(resp.needs_check)
       if (resp.player_choices?.length) setChoices(resp.player_choices)
 
-      if (queue.length > 0) {
-        enterDialogueStage(queue)
-      }
+      if (finalizeStream) finalizeStream(queue, resp.narrative)
+      else if (queue.length > 0) enterDialogueStage(queue)
 
       if (resp.combat_triggered) {
         addLog('system', '⚔ 战斗开始！', 'system')
@@ -227,6 +238,7 @@ export function useAdventureActions({
       }
       if (resp.type !== 'parse_error') await refreshCharacters()
     } catch (e) {
+      abortStream?.()
       if (!options.resolutionId) setInput(text)
       const message = /Network Error|timeout|Failed to fetch/i.test(e.message)
         ? '连接中断或等待超时，原行动已保留。正在核对后台结果，请勿重复发送。'
@@ -239,11 +251,15 @@ export function useAdventureActions({
     }
   }, [
     addLog,
+    abortStream,
     actionSubmissionBlockedReason,
     actorId,
+    beginStreamCue,
     buildDialogueQueue,
     companions,
     enterDialogueStage,
+    finalizeStream,
+    pushStreamNarrative,
     isLoading,
     input,
     inputRef,
