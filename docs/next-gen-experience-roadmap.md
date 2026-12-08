@@ -140,5 +140,5 @@
 | `NG-M3-02` | `NG-M3` 战场沙盘升维 | Three.js 3D 高低差微缩棋盘 + 252 去重内置/自定义立绘亚克力立牌 + 立体 AoE 法术模板 | Codex (`dnd`) | Antigravity | **Done (`4719cb18` / `578c40d5`, Audited & Merged)** |
 | `NG-M4-01` | `NG-M4` 环境即兴与劝降 | `InteractiveProp` 战场交互物件 + 自然语言环境战术结算 | Codex (`dnd`) | Antigravity | **Done (`62a6df1f`, Audited & Merged)** |
 | `NG-M4-02` | `NG-M4` 环境即兴与劝降 | 近战非致命击倒 + 战中交涉劝降 + 战后存活 NPC 世界状态续接 | Codex (`dnd`) | Antigravity | **Done (`62a6df1f`, Audited & Merged)** |
-| `NG-M5-01` | `NG-M5` 模组工坊与编年史 | 离线 AI 模组编译器（PDF/大纲 → `ai-dnd-5e.module`）+ 拓扑预览 | Codex (`dnd`) | Antigravity | **In Progress** |
-| `NG-M5-02` | `NG-M5` 模组工坊与编年史 | 结案暗金羊皮画报导出 + 角色人物志跨模组头衔/伤疤传承 | Codex (`dnd`) | Antigravity | **In Progress** |
+| `NG-M5-01` | `NG-M5` 模组工坊与编年史 | 离线 AI 模组编译器（PDF/大纲 → `ai-dnd-5e.module`）+ 拓扑预览 | Codex (`dnd`) | Antigravity | **Done (`37bc08ec`, Audited & Merged)** |
+| `NG-M5-02` | `NG-M5` 模组工坊与编年史 | 结案暗金羊皮画报导出 + 角色人物志跨模组头衔/伤疤传承 | Codex (`dnd`) | Antigravity | **Done (`37bc08ec`, Audited & Merged)** |
