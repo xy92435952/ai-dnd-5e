@@ -135,10 +135,99 @@
 | --- | --- | --- | --- | --- | --- |
 | `NG-M1-01/02` | `NG-M1` 被动低语与非对称情报 | 权威被动技能低语引擎、私密日志防漏加固、多人一键透露 API、UI 2.0 灵能紫光晕演出 | Codex (`dnd`) | Antigravity | **Done (`9f1f9c20`, Audited & Merged)** |
 | `NG-M2-01` | `NG-M2` 双速流式剧场 | `<2s` 桌面微反馈 + 逐句流式叙事队列 + 事务级 revision 提交 | Codex (`dnd`) | Antigravity | **Done (`4e3809cf`, Audited & Merged)** |
-| `NG-M2-02` | `NG-M2` 声纹光晕演出 | 可插拔角色 TTS 适配器 + 独立用户配音开关 + Web Audio 四层光晕振幅共振 | Codex (`dnd`) | Antigravity | **Done (`e253609e`, Audited & Merged; 填密钥即出声)** |
+| `NG-M2-02` | `NG-M2` 声纹光晕演出 | 可插拔角色 TTS 适配器 + 独立用户配音开关 + Web Audio 四层光晕振幅共振 | Codex (`dnd`) | Antigravity | **Done (`e253609e`, Audited & Merged; TTS 密钥暂缓待选型)** |
 | `NG-M3-01` | `NG-M3` 战场沙盘升维 | 渲染无关 `CombatSceneViewModel` + 2D/2.5D 零回归切换器 | Codex (`dnd`) | Antigravity | **Done (`4719cb18` / `578c40d5`, Audited & Merged)** |
 | `NG-M3-02` | `NG-M3` 战场沙盘升维 | Three.js 3D 高低差微缩棋盘 + 252 去重内置/自定义立绘亚克力立牌 + 立体 AoE 法术模板 | Codex (`dnd`) | Antigravity | **Done (`4719cb18` / `578c40d5`, Audited & Merged)** |
 | `NG-M4-01` | `NG-M4` 环境即兴与劝降 | `InteractiveProp` 战场交互物件 + 自然语言环境战术结算 | Codex (`dnd`) | Antigravity | **Done (`62a6df1f`, Audited & Merged)** |
 | `NG-M4-02` | `NG-M4` 环境即兴与劝降 | 近战非致命击倒 + 战中交涉劝降 + 战后存活 NPC 世界状态续接 | Codex (`dnd`) | Antigravity | **Done (`62a6df1f`, Audited & Merged)** |
 | `NG-M5-01` | `NG-M5` 模组工坊与编年史 | 离线 AI 模组编译器（PDF/大纲 → `ai-dnd-5e.module`）+ 拓扑预览 | Codex (`dnd`) | Antigravity | **Done (`37bc08ec`, Audited & Merged)** |
 | `NG-M5-02` | `NG-M5` 模组工坊与编年史 | 结案暗金羊皮画报导出 + 角色人物志跨模组头衔/伤疤传承 | Codex (`dnd`) | Antigravity | **Done (`37bc08ec`, Audited & Merged)** |
+| `P2-M1` | `P2-M1` 试玩闭环与极速破冰 | 局内一键「回合黑匣子反馈」+《极乐迪斯科》式 60 秒灵魂三问/一句话权威极速建卡与一键开团 | Codex (`dnd`) | Antigravity | **In Progress (`feat/p2-m1-feedback-and-quick-create`)** |
+| `P2-M2` | `P2-M2` 探索空间迷雾与怀表 | 服务端严格掩码「战争迷雾羊皮纸地城图」（中文化 + 图钉 + 一键移动）+「黄铜危机怀表」 | Codex (`dnd`) | Antigravity | **Pending** |
+| `P2-M3` | `P2-M3` 多人同屏骰盘与协助 | 原版 3D 骰盘多人同屏仪式 + 桌边快捷喝彩反应 + 5e 队友抢先「协助检定（Help 给优势）」 | Codex (`dnd`) | Antigravity | **Pending** |
+
+---
+
+## 五、Phase 2 体验跃迁工程规格（Milestones `P2-M1` ~ `P2-M3`）
+
+> **启用日期**：2026-12-14（线上 `d4e7cd97` 试玩版上线后第二阶段，TTS 密钥选型期间保持 `NG-M2-02` 可插拔默认静默状态不变，聚焦「零门槛入戏 + 试玩黑匣子闭环 → 探索空间迷雾与时间紧迫感 → 多人围桌同屏掷骰狂欢」）
+
+### Epic P2-M1：试玩反馈黑匣子 & 《极乐迪斯科》式 60 秒极速建卡破冰
+
+#### 设计目标
+1. 让试玩朋友在发现 AI 判罚存疑、规则异常或操作卡手（或遇到惊艳好回合）时，**10 秒内一键打包服务端权威回合快照**，同时严格保护多人私密日志与 DM 隐藏世界秘密零泄漏。
+2. 把新手进入跑团前 15 分钟的 D&D 5e 建卡门槛压缩到 **60 秒**：通过「酒馆铜镜 · 灵魂三问」或「一句话英雄概念」，由后端规则编译器 100% 确定性生成合法 5e 角色草案（自动适配模组 `level_min`、房间 `SpellSourcePolicy`、`class_restrictions` 与 `NG-M1` 高光被动直觉技能），支持**一键铸造自动配队进戏 / 一键入座多人房间**，或**一键灌入下方完整表单微调**，且对既有专家多步建卡与 `CharacterCreate.smoke` 测试零破坏。
+
+#### 工程契约（分支：`feat/p2-m1-feedback-and-quick-create`）
+
+##### 1. 局内一键「回合黑匣子反馈」（Playtest Feedback Blackbox）
+- **数据模型 (`backend/models/playtest_feedback.py` & `backend/models/__init__.py`)**：
+  - 新增独立表 `playtest_feedbacks`（`PlaytestFeedback`），由 `Base.metadata.create_all` 在 SQLite 与 PostgreSQL 上无损建表，不改动既有 17 张核心业务表：
+    - `id`: `String(36)` UUID 主键
+    - `user_id`: `String(36)` 非空索引（提交者）
+    - `session_id`: `String(36) | None` 可空索引（关联会话）
+    - `category`: `String(40)`（枚举：`dm_ruling` / `rules_bug` / `ui_ux` / `pacing` / `praise`）
+    - `comment`: `Text`（`1..2000` 字符）
+    - `target_log_id`: `String(36) | None`（可选指向具体某条日志）
+    - `client_context`: `JSON`（受控白名单结构：`route`, `surface` (`adventure`/`combat`/`create`), `viewport_width`, `viewport_height`, `renderer_mode` (`2d`/`2.5d`/null), `active_actor_id`）
+    - `server_snapshot`: `JSON`（提交时由服务端在 `assert_session_access(session, user_id, db)` 校验通过后权威采集）
+    - `created_at`: UTC 时间戳
+- **隐私与安全红线 (`backend/services/playtest_feedback_service.py` & `backend/api/feedback.py`)**：
+  - 若请求携带 `session_id`，必须先通过 `get_session_or_404` + `assert_session_access(session, user_id, db)`（非会话成员严格返回 `403`）；若携带 `target_log_id`，必须校验该日志属于 `session_id` 且 `can_user_see_log(log, user_id)` 为 `True`（禁止借 `target_log_id` 探测他人私密日志，违者返回 `404` 或 `403`）。
+  - `server_snapshot` 采集内容必须严格遵循**提交者视角（Viewer-Scoped）**：记录 `session_revision`、`combat_revision`、`combat_active`、`module_id`、`module_name`、`current_scene`、当前待结算检定公开提示（若有）、当前战斗回合号与当前行动单位摘要（若在战斗中），以及**仅限 `can_user_see_log(log, user_id)` 为 `True` 的最近最多 5 条可见日志摘要**（绝不把其他玩家的私密低语或 `visibility.scope == "dm"` 的世界暗线暴露给客户端回执或列表查询）。
+  - 提交反馈属于旁路诊断写入，**不得递增 `session_revision` / `combat_revision`**，不得阻塞或打断正在进行的流式叙事、待处理检定或战斗回合。
+  - 端点契约（挂载至 `backend/main.py`）：
+    - `POST /feedback/reports` → `FeedbackReportReceipt`（`id`, `session_id`, `category`, `comment`, `target_log_id`, `session_revision`, `combat_revision`, `captured_log_count`, `created_at`）
+    - `GET /feedback/reports/mine`（可选 `?session_id=...&limit=20`，仅返回 `user_id` 本人提交的反馈回执列表，严禁跨用户读取）
+- **前端 UI 2.0 (`frontend/src/components/PlaytestFeedbackModal.jsx`)**：
+  - 在 `AdventureTopBar.jsx`（右侧工具区）与 `Combat.jsx`（顶部工具栏）提供简洁暗金按钮 `⚑ 反馈`（不遮挡既有 HUD 与 `.audio-launcher`），并在 `DialogueHistoryView` / `LogLine` 支持点击单条日志的轻量 `⚑` 预选 `target_log_id` 打开同一弹窗。
+  - 弹窗内置 5 类暗金标签芯片（`AI 判罚存疑`、`规则结算异常`、`界面或操作卡手`、`节奏与引导建议`、`精彩回合点赞`）、自动快照状态条（如 `已自动附带当前回合快照 · 版本 #12`）、输入文本框与一键提交回执提示。
+
+##### 2. 《极乐迪斯科》式 60 秒「酒馆铜镜 · 灵魂三问 & 一句话极速建卡」
+- **后端权威草案编译器 (`backend/schemas/quick_character.py` & `backend/services/quick_character_builder_service.py` & `POST /characters/quick-draft`)**：
+  - 请求体 `QuickCharacterDraftRequest`（`extra="forbid"`）：
+    - `module_id: str`
+    - `room_session_id: str | None = None`
+    - `concept_prompt: str = Field(default="", max_length=300)`（可选一句话英雄概念，如“满嘴跑火车、怕黑但手极稳的落魄贵族神射手”）
+    - `soul_answers: SoulQuizAnswers`（三道情境抉择，各有默认值并支持随机种子 `seed: int | None = None`）：
+      - `instinct`: `Literal["frontline_shield", "shadow_precision", "arcane_weaver", "divine_or_silver_tongue"]`（危机本能 → 职业/战斗定位倾向）
+      - `inner_voice`: `Literal["insight_perception", "investigation_arcana", "history_religion", "survival_medicine"]`（内在回响 → 优先点亮 `NG-M1` 对应被动低语熟练技能）
+      - `past_mark`: `Literal["fallen_noble", "exiled_scholar", "street_survivor", "veteran_watcher"]`（过往烙印 → 合法 5e 背景、性格、说话风格与口头禅）
+    - `gender: Gender | None = None`
+    - `preferred_name: str | None = Field(default=None, max_length=60)`
+    - `inherit_from_character_id: str | None = Field(default=None, max_length=100)`
+  - 权威编译与自校验铁律：
+    1. 校验 `module_id` / `room_session_id` 访问权限（与 `create_player_character` 一致：房间模式遵循 `require_room_module` 与 `effective_spell_sources`；单人模式遵循 `assert_module_access`）。
+    2. 目标等级严格采用模组起始等级 `max(1, min(20, module.level_min or 1))`，若模组声明了 `class_restrictions` 则仅在允许职业集合内匹配。
+    3. 零外部 LLM 阻塞（`<100ms` 确定性规则引擎 + 中文语义关键词映射：识别“射手/游侠/弓/潜行/盗贼/法师/术士/邪术/牧师/圣武/野蛮人/诗人/武僧/德鲁伊/奇械师”及种族/性别/性格词根，结合 `soul_answers` 综合评分）。
+    4. 使用合法标准数组 `[15, 14, 13, 12, 10, 8]` 分配基础六维属性（主属性 15，兼顾体质与 `inner_voice` 对应感知/智力/魅力），自动补齐该等级所需的**合法子职（`subclass`）、战斗风格（`fighting_style`）、职业特性选项（`feature_choices`）、战技（`maneuver_choices`）、超魔（`metamagic_choices`）、奇械师工具/备法、魔契之书戏法、魔法奥秘、三一施法者不限学派法术、起始戏法与法术（严格过滤 `spell_sources`）**，并从内置立绘目录匹配契合种族/职业/性别的高清立绘。
+    5. **强一致干跑校验**：编译出的 `character_request: CreateCharacterRequest` 必须在服务端通过与 `create_player_character` 完全一致的规则校验链计算 `derived`、`final_scores`、`proficient_skills` 与前 3 项高光被动分 `passive_highlights: list[{skill, skill_label, passive_score}]`（如 `洞悉 被动 15`），确保前端拿到的草案提交 `POST /characters/create` 时 **100% 一次通过，绝不出现 400 非法组合**。
+- **前端「酒馆铜镜」极速面板 (`frontend/src/components/character-create/SoulMirrorQuickBuilder.jsx` & `CharacterCreate.jsx`)**：
+  - 挂载在 `CharacterCreate.jsx` 第 1 步顶部（升级扩展既有仅限 1 级的简易预设区，支持任意模组等级，且**保持下方 `CharacterCreateStepBasics` 默认挂载，确保既有 `CharacterCreate.smoke.test.jsx` 100% 零回归**；URL 携带 `?mode=quick` 时自动展开并聚焦铜镜面板）。
+  - 交互闭环：
+    1. 支持点选「灵魂三问」卡片、输入「一句话英雄设想」或点击 `🎲 随机命定灵魂`，点 `✦ 凝视铜镜生成英雄 ✦` 即刻预览生成的暗金角色立绘卡（含种族/职业/子职/等级、HP/AC、六维、起始法术/武器、**`✦ 内在回响高光` 被动分徽章**、性格与口头禅）。
+    2. 提供双轨出口：
+       - **一键极速直通车**：单人模式下点击 `✦ 一键铸造并立刻开团 ✦`（自动串联 `charactersApi.create` → 若 `partySize > 1` 自动 `charactersApi.generateParty` → `gameApi.createSession` → 触发 `LegendForge` 进 `/adventure/:sessionId`）；多人房间模式下点击 `✦ 一键铸造并入座房间 ✦`（自动串联 `charactersApi.create` → `roomsApi.claimChar` 返回 `/room/:roomSessionId`）。
+       - **载入完整建卡微调**：点击 `载入下方表单微调细节`，将草案完整同步至 `CharacterCreate.jsx` 各步骤状态（支持换名字、换立绘、改技能法术）。
+
+---
+
+### Epic P2-M2：探索空间迷雾升维——战争迷雾羊皮纸地城图 & 黄铜危机怀表
+
+#### 核心契约预览（分支：`feat/p2-m2-fog-map-and-crisis-watch`）
+1. **服务端严格掩码地图投影 (`backend/services/exploration_map_projection_service.py`)**：
+   - 统一从 `AuthoredModule` 场景图 + `gameplay.world` + `session.game_state.location_graph` 生成**严格玩家视角（`party` 可见）**的 `ExplorationMapView`：未访问且未被公开线索揭示的隐藏节点/暗门在服务端彻底剥离（绝不在 JSON 中下发隐藏房间名、怪物配置或未触发陷阱）；已探索节点附带在场可见 NPC、已发现线索与已知门锁/检定图钉。
+2. **暗金羊皮纸地图与一键移动 (`LocationMapModal.jsx` 全面中文化重铸 + `Adventure` 嵌入式迷雾小地图)**：
+   - 彻底清理 `LocationMapModal.jsx` 中残留的英文调试文案（`exits`/`gated`/`Templates`/`Terrain` 等），重铸为手绘暗金羊皮纸拓扑图；点击相邻可通行地点可直接发起旅行行动。
+3. **黄铜危机怀表 (`BrassCrisisWatch.jsx`)**：
+   - 在探索顶栏/处境区渲染精致黄铜怀表，展示游戏内流逝时间（时:分）、昼夜阶段与**仅限玩家已知公开期限（`visibility.scope == "party"` 的未触发世界事件或任务风险）**的紧迫度脉冲（绝不泄露 `dm` 私密倒计时具体分钟数）。
+
+---
+
+### Epic P2-M3：多人围桌社交狂欢——同屏公共 3D 骰盘仪式 & 5e 队友抢先协助检定
+
+#### 核心契约预览（分支：`feat/p2-m3-multiplayer-dice-and-help`）
+1. **待检定桌面预告与 5e 队友抢先「协助检定（Help Action）」(`POST /game/sessions/{session_id}/checks/{check_id}/help`)**：
+   - 多人模式下当公开/小队可见检定挂起（`phase == "pending"`）时，向可见成员广播 `CheckPendingCeremony`：主检定玩家掷骰前，同场景在场（`present_in_scene`）且未失能的其他真人队友可提交一句扮演协助理由（如“我帮他撬住门缝”）调用协助端点；服务端权威校验同场、非本人、未失能且未重复协助后，将该 `CheckResolution.advantage` 升级为优势（若原为劣势则按 5e 规则抵消为平掷），写入协助记录并实时广播。
+2. **原版 `@3d-dice/dice-box` 多人同屏掷骰仪式 & 桌边喝彩反应 (`DiceRollCeremony` & `TableReaction`)**：
+   - 严格保留现有原版 3D 物理骰盘视觉，当 `/game/skill-check` 结算时，按 `record.visibility` 向所有有权看见该检定的房间成员广播服务端权威点数（`d20` / `other_roll` / 修正值 / 大成功或大失败），全桌同屏飞出 3D 骰子；同时提供轻量非阻塞桌边快捷反应（如 `🔥 天命！` / `👏 漂亮` / `😱 悬了` / `💀 完蛋`）实时浮现，私密检定严格仅向可见者投递，零隐私泄漏。
