@@ -119,6 +119,12 @@ def public_game_state(
         public_state["gameplay"] = public_gameplay_state(
             SimpleNamespace(game_state=game_state), viewer_character_id=viewer_character_id,
         )
+    if 'location_graph' in public_state:
+        from services.exploration_map_projection_service import project_public_location_graph
+        public_state['location_graph'] = project_public_location_graph(
+            game_state['location_graph'], game_state.get('gameplay'), public_state.get('gameplay'),
+            public_campaign_state(campaign_state), viewer_character_id=viewer_character_id,
+        )
     known_facts = ((public_state.get("gameplay") or {}).get("world") or {}).get("facts", {})
     for enemy in public_state.get("enemies") or []:
         if not isinstance(enemy, dict):
@@ -626,6 +632,10 @@ def _is_public_clue(clue: Any) -> bool:
     if any(_is_hidden_status(clue.get(key)) for key in ("status", "state")):
         return False
     visibility = clue.get("visibility")
+    scope = visibility.get("scope") if isinstance(visibility, dict) else visibility
+    # Campaign clues are shared with the whole party. A character-only note cannot become a shared pin.
+    if _normalize_status(scope) in {"dm", "characters"}:
+        return False
     if isinstance(visibility, str) and _is_hidden_status(visibility):
         return False
     if _is_hidden_visibility_object(visibility):

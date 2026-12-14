@@ -6,8 +6,11 @@ from api.deps import assert_session_access, get_session_or_404, get_user_id
 from database import get_db
 from models import Module
 from schemas.game_requests import SelectEncounterTemplateRequest
+from services.campaign_visibility_service import public_game_state
+from services.character_control_service import character_operator
+from services.character_roster import CharacterRoster
 from services.encounter_template_service import select_encounter_template
-from services.location_graph_service import ensure_location_graph_state, public_location_graph
+from services.location_graph_service import ensure_location_graph_state
 from services.module_content import get_module_content
 
 router = APIRouter(prefix="/game", tags=["game"])
@@ -27,16 +30,20 @@ async def select_session_encounter_template(
         session.game_state or {},
         get_module_content(module),
     )
+    party = await CharacterRoster(db, session).party()
+    controlled = {char.id for char in party if await character_operator(db, session, char) == user_id}
+    public = public_game_state(
+        {"location_graph": game_state["location_graph"], "gameplay": game_state.get("gameplay")},
+        session.campaign_state, viewer_character_id=controlled, viewer_user_id=user_id,
+    )
     try:
-        updated_state, selected = select_encounter_template(game_state, req.template_id)
+        # Validate against the viewer's map first. A guessed ID must not reveal an ambush.
+        projected, summary = select_encounter_template(public, req.template_id)
+        updated_state, _ = select_encounter_template(game_state, req.template_id)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise HTTPException(status_code=400, detail="encounter template not available") from exc
 
     session.game_state = updated_state
     flag_modified(session, "game_state")
     await db.commit()
-    await db.refresh(session)
-    return {
-        "template": selected,
-        "location_graph": public_location_graph((session.game_state or {}).get("location_graph")),
-    }
+    return {"template": summary, "location_graph": projected["location_graph"]}

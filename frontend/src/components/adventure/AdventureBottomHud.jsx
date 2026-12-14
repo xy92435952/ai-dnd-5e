@@ -7,6 +7,7 @@ import AdventureQuestHud from './AdventureQuestHud'
 function AdventureToolButton({
   label,
   hint,
+  accessibleName,
   badge = '',
   disabled = false,
   disabledReason = '',
@@ -20,7 +21,7 @@ function AdventureToolButton({
       onClick={onClick}
       disabled={disabled}
       title={title}
-      aria-label={`${label}${disabled ? ` unavailable: ${disabledReason}` : `: ${hint}`}`}
+      aria-label={accessibleName || `${label}${disabled ? ` unavailable: ${disabledReason}` : `: ${hint}`}`}
     >
       <span className="adventure-tool-label">{label}</span>
       {badge && <span className="adventure-tool-badge">{badge}</span>}
@@ -46,8 +47,8 @@ export default function AdventureBottomHud({
 }) {
   const hasLocationGraph = Boolean(locationGraph)
   const locationCount = Array.isArray(locationGraph?.nodes) ? locationGraph.nodes.length : 0
-  const mapBadge = hasLocationGraph && locationCount > 0 ? `${locationCount} loc` : ''
-  const mapDisabledReason = 'Map appears after the DM records at least one known location.'
+  const mapBadge = hasLocationGraph && locationCount > 0 ? `${locationCount} 处` : ''
+  const mapDisabledReason = '主持人记录首个已知地点后即可查看地图。'
 
   return (
     <div className="adventure-bottom-hud" role="region" aria-label="Adventure status">
@@ -65,8 +66,9 @@ export default function AdventureBottomHud({
 
       <div className="adventure-bottom-actions" aria-label="Adventure tools">
         <AdventureToolButton
-          label="Map"
-          hint="Open mapped locations and encounter templates."
+          label="地城图"
+          accessibleName={hasLocationGraph ? '地城图 · 查看已知地点和遭遇' : `地城图 · ${mapDisabledReason}`}
+          hint="查看已知地点和遭遇"
           badge={mapBadge}
           disabled={!hasLocationGraph}
           disabledReason={mapDisabledReason}

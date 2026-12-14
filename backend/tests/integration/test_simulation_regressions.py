@@ -49,7 +49,11 @@ async def test_fog_scopes_rest_and_replay_preserves_resources(client, db_session
     restored = await client.get(f"/game/sessions/{sample_session.id}", headers=auth(sample_user))
     assert restored.status_code == 200
     assert "secret-outdoor" not in restored.text
-    assert restored.json()["game_state"]["gameplay"]["world"]["rest_conditions"]["rest_allowed"] is (not interrupted)
+    public = restored.json()["game_state"]
+    assert public["location_graph"]["current_location_id"] == location
+    assert public["gameplay"]["world"]["rest_conditions"]["rest_allowed"] is (not interrupted)
+    assert public["gameplay"]["crisis_watch"]["rest_allowed"] is (not interrupted)
+    assert public["gameplay"]["crisis_watch"]["public_deadlines"] == []
     # Moving outside still applies the fired weather restriction.
     sample_session.game_state = {**sample_session.game_state, "location_graph": {
         **sample_session.game_state["location_graph"], "current_location_id": "harbor"}}

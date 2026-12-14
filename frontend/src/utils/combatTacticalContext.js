@@ -128,7 +128,7 @@ const FEATURE_NAMES = {
   'unstable energy': '不稳定能量',
 }
 
-function featureLabel(value) {
+export function featureLabel(value) {
   const fields = value && typeof value === 'object' ? value : {}
   const label = String(typeof value === 'string' ? value : (
     fields.label

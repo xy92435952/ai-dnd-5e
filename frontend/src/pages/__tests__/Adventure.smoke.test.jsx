@@ -148,6 +148,79 @@ function deferred() {
 
 
 describe('Adventure render smoke', () => {
+  const mapFixture = {
+    current_location_id: 'gate',
+    nodes: [{ id: 'gate', name: '城门', visited: true }, { id: 'well', name: '古井', discovered: true }],
+    edges: [{ from: 'gate', to: 'well', locked: true, dc: 14 }],
+  }
+  const travelLabel = '尝试打通前往「古井」的通路'
+
+  it('顶栏地图用原流式行动提交旅行，提交期间小地图不可重复发送', async () => {
+    const response = deferred()
+    getSessionMock.mockResolvedValue({ ...sessionFixture,
+      player: { id: 'char-1', name: '旅人', hp_current: 8 }, game_state: { location_graph: mapFixture } })
+    actionMock.mockImplementationOnce(() => response.promise)
+    render(<MemoryRouter initialEntries={['/adventure/sess-1']}><Routes>
+      <Route path="/adventure/:sessionId" element={<Adventure />} />
+    </Routes></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', { name: '地图' }))
+    const map = screen.getByRole('document')
+    fireEvent.click(within(map).getByRole('button', { name: travelLabel }))
+    expect(screen.queryByRole('heading', { name: '羊皮卷地城图' })).not.toBeInTheDocument()
+    expect(actionMock).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      character_id: 'char-1', action_text: travelLabel, action_source: 'human_input', idempotency_key: expect.any(String),
+    }), actionStreamCallbacks)
+    expect(screen.getByRole('button', { name: travelLabel })).toBeDisabled()
+    await act(async () => response.resolve({ retryable: true }))
+  })
+
+  it.each([
+    ['检定', { last_turn: { needs_check: { required: true, check_id: 'pending', check_type: '调查', dc: 14, character_id: 'char-1' } } }],
+    ['探索反应', { pending_exploration_reaction: { reactor_character_id: 'char-1', id: 'reaction', spell_name: 'Shield' } }],
+  ])('未完成%s时，地图和小地图均保留阅读能力', async (reason, pending) => {
+    getSessionMock.mockResolvedValue({ ...sessionFixture, game_state: { location_graph: mapFixture, ...pending },
+      player: { id: 'char-1', name: '旅人', hp_current: 8 } })
+    render(<MemoryRouter initialEntries={['/adventure/sess-1']}><Routes>
+      <Route path="/adventure/:sessionId" element={<Adventure />} />
+    </Routes></MemoryRouter>)
+    const button = await screen.findByRole('button', { name: travelLabel })
+    await waitFor(() => expect(button.title).toContain(reason))
+    expect(button).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: '展开羊皮全图' }))
+    expect(within(screen.getByRole('document')).getByRole('button', { name: travelLabel })).toBeDisabled()
+    expect(actionMock).not.toHaveBeenCalled()
+  })
+
+  it('非当前发言人即便在线也不能发起旅行', async () => {
+    wsConnectedMock.mockReturnValue(true)
+    roomsGetMock.mockResolvedValue({ session_id: 'sess-1', is_multiplayer: true,
+      current_speaker_user_id: 'other', members: [
+        { user_id: 'me', character_id: 'char-1', display_name: '我' },
+        { user_id: 'other', character_id: 'char-2', display_name: '同伴' },
+      ] })
+    getSessionMock.mockResolvedValue({ ...sessionFixture, is_multiplayer: true, game_state: { location_graph: mapFixture },
+      player: { id: 'char-1', name: '旅人', hp_current: 8 } })
+    render(<MemoryRouter initialEntries={['/adventure/sess-1']}><Routes>
+      <Route path="/adventure/:sessionId" element={<Adventure />} />
+    </Routes></MemoryRouter>)
+    const button = await screen.findByRole('button', { name: travelLabel })
+    await waitFor(() => expect(button.title).toContain('发言回合'))
+    expect(button).toBeDisabled()
+    expect(actionMock).not.toHaveBeenCalled()
+  })
+
+  it('不在场的角色可看图但不能发起旅行', async () => {
+    getSessionMock.mockResolvedValue({ ...sessionFixture, game_state: { location_graph: mapFixture },
+      player: { id: 'char-1', name: '旅人', hp_current: 8, presence: { present: false } } })
+    render(<MemoryRouter initialEntries={['/adventure/sess-1']}><Routes>
+      <Route path="/adventure/:sessionId" element={<Adventure />} />
+    </Routes></MemoryRouter>)
+    const button = await screen.findByRole('button', { name: travelLabel })
+    expect(button).toBeDisabled()
+    expect(button.title).toMatch(/不在当前场景/)
+    expect(actionMock).not.toHaveBeenCalled()
+  })
+
   it('shows the solo director cue and drops a failed preview from the stage and log', async () => {
     const model = deferred()
     getSessionMock.mockResolvedValue({ ...sessionFixture, controlled_character_ids: ['char-1'],
@@ -1555,7 +1628,9 @@ describe('Adventure render smoke', () => {
           current_location_id: 'yard',
           nodes: [
             { id: 'yard', name: 'Training Yard', visited: true, encounter_template_ids: ['enc-yard'] },
+            { id: 'well', name: '古井', discovered: true },
           ],
+          edges: [{ from: 'yard', to: 'well' }],
           encounter_templates: [{
             id: 'enc-yard',
             location_id: 'yard',
@@ -1585,15 +1660,18 @@ describe('Adventure render smoke', () => {
       </MemoryRouter>
     )
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Map: Open mapped locations and encounter templates.' }))
+    const exit = await screen.findByRole('button', { name: '前往「古井」' })
+    expect(exit).toBeDisabled()
+    expect(exit.title).toMatch(/同步/)
+    fireEvent.click(await screen.findByRole('button', { name: '地城图 · 查看已知地点和遭遇' }))
 
-    expect(await screen.findByRole('heading', { name: 'Map' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '羊皮卷地城图' })).toBeInTheDocument()
     expect(screen.getAllByText('Construct Patrol').length).toBeGreaterThan(0)
-    const encounters = screen.getByLabelText('Selected encounter templates')
+    const encounters = screen.getByLabelText('此地已知遭遇')
     expect(within(encounters).getByText('同步暂停')).toBeInTheDocument()
     expect(within(encounters).getAllByText('房间正在重新同步，请恢复连接后再选择遭遇。').length).toBeGreaterThanOrEqual(2)
 
-    const selectButton = screen.getByRole('button', { name: 'Set active' })
+    const selectButton = screen.getByRole('button', { name: '选为下场遭遇' })
     expect(selectButton).toBeDisabled()
     expect(selectButton).toHaveAttribute('title', '房间正在重新同步，请恢复连接后再选择遭遇。')
     fireEvent.click(selectButton)

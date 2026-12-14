@@ -2,6 +2,23 @@ import { describe, expect, it } from 'vitest'
 import { getLocationGraphMap, getLocationGraphSummary } from '../locationGraph'
 
 describe('locationGraph', () => {
+  it('does not guess a redacted current room or invent travel from an old visited node', () => {
+    const graph = {
+      current_location_id: null,
+      nodes: [{ id: 'dock', visited: true }, { id: 'well', fog_state: 'frontier' }],
+      edges: [{ from: 'dock', to: 'well' }],
+      encounter_templates: [
+        { id: 'bell', location_id: 'well', name: '钟楼 Encounter', public: true },
+        { id: 'gone', location_id: 'well', public: true, resolved_at: 'yesterday' },
+      ],
+    }
+    const map = getLocationGraphMap(graph)
+    expect(getLocationGraphSummary(graph)).toBeNull()
+    expect(map.currentNode).toBeUndefined()
+    expect(map.nodes[1].encounterNames).toEqual(['钟楼遭遇'])
+    expect(map.nodes.every(node => node.travelPlan.status === 'unknown')).toBe(true)
+  })
+
   it('summarizes only discovered locations and public routes', () => {
     expect(getLocationGraphSummary({
       current_location_id: 'yard',
@@ -151,7 +168,7 @@ describe('locationGraph', () => {
       destinationId: 'armory',
       destinationName: 'Armory',
       destinationVisited: false,
-      label: 'locked',
+      label: '上锁通路',
       type: 'locked',
       locked: true,
       oneWay: false,
@@ -159,15 +176,15 @@ describe('locationGraph', () => {
       dc: 15,
       checkType: 'thieves_tools',
       tone: 'locked',
-      guidance: 'Gated: needs Bronze Key or thieves tools DC 15',
-      actionHint: 'Next: use Bronze Key or try thieves tools DC 15',
+      guidance: '受阻通路 · 需要Bronze Key 或 盗贼工具 DC 15',
+      actionHint: '下一步 · 使用Bronze Key 或 尝试盗贼工具 DC 15',
     })])
     expect(map.nodes.find(node => node.id === 'tower').routes).toEqual([expect.objectContaining({
       destinationId: 'yard',
       oneWay: true,
       tone: 'one-way',
-      guidance: 'One-way route',
-      actionHint: 'Next: travel to Training Yard (one-way)',
+      guidance: '单向通路',
+      actionHint: '下一步 · 前往「Training Yard」（单向）',
     })])
   })
 
@@ -200,33 +217,35 @@ describe('locationGraph', () => {
 
     expect(map.nodes.find(node => node.id === 'gate').travelPlan).toMatchObject({
       status: 'current',
-      label: 'Current location',
+      label: '当前所在',
       steps: 0,
       path: ['Gatehouse'],
     })
     expect(map.nodes.find(node => node.id === 'yard').travelPlan).toMatchObject({
       status: 'reachable',
-      label: 'Reachable',
+      label: '可以抵达',
       steps: 1,
       path: ['Gatehouse', 'Training Yard'],
-      nextAction: 'Next: travel to Training Yard',
+      nextAction: '下一步 · 前往「Training Yard」',
     })
     expect(map.nodes.find(node => node.id === 'armory').travelPlan).toMatchObject({
       status: 'gated',
-      label: 'Gated route',
-      detail: 'Gated: needs Bronze Key or thieves tools DC 15',
+      label: '受阻通路',
+      detail: '受阻通路 · 需要Bronze Key 或 盗贼工具 DC 15',
       steps: 2,
       path: ['Gatehouse', 'Training Yard', 'Armory'],
-      nextAction: 'Next: use Bronze Key or try thieves tools DC 15',
+      nextAction: '下一步 · 前往「Training Yard」',
+      nextRoute: expect.objectContaining({ destinationId: 'yard' }),
+      blocker: expect.objectContaining({ destinationId: 'armory', actionHint: '下一步 · 使用Bronze Key 或 尝试盗贼工具 DC 15' }),
     })
     expect(map.nodes.find(node => node.id === 'tower').travelPlan).toMatchObject({
       status: 'unknown',
-      label: 'No known route',
+      label: '尚无已知通路',
       path: [],
     })
     expect(map.nodes.find(node => node.id === 'secret').travelPlan).toMatchObject({
       status: 'unknown',
-      label: 'No known route',
+      label: '尚无已知通路',
       path: [],
     })
   })
@@ -257,12 +276,12 @@ describe('locationGraph', () => {
 
     expect(map.currentNode.encounters[0]).toMatchObject({
       environmentPressure: 'heavy',
-      environmentPressureTags: ['Env heavy', 'hazards 1', 'objectives 1', 'terrain 2', 'cells 5'],
+      environmentPressureTags: ['环境 · 严峻', '险情 1', '目标 1', '地形 2', '地格 5'],
       intel: [
-        { key: 'readiness', label: 'Active', detail: 'Will seed combat', tone: 'active' },
-        { key: 'risk', label: 'Risk', detail: 'Unknown', tone: 'muted' },
-        { key: 'environment', label: 'Env', detail: 'heavy', tone: 'warn' },
-        { key: 'intel', label: 'Intel', detail: 'Roster hidden', tone: 'muted' },
+        { key: 'readiness', label: '已选定', detail: '下场战斗生效', tone: 'active' },
+        { key: 'risk', label: '风险', detail: '未知', tone: 'muted' },
+        { key: 'environment', label: '环境', detail: '严峻', tone: 'warn' },
+        { key: 'intel', label: '情报', detail: '敌情未明', tone: 'muted' },
       ],
     })
     expect(map.activeEncounter).toEqual({
@@ -307,12 +326,12 @@ describe('locationGraph', () => {
       encounterNames: ['Armory Ambush'],
     })
     expect(map.nodes.find(node => node.id === 'armory').encounters[0].intel).toEqual([
-      { key: 'readiness', label: 'Ready', detail: 'Can be armed', tone: 'ready' },
-      { key: 'risk', label: 'Risk', detail: 'Unknown', tone: 'muted' },
-      { key: 'environment', label: 'Env', detail: 'normal', tone: '' },
-      { key: 'intel', label: 'Intel', detail: 'Roster hidden', tone: 'muted' },
+      { key: 'readiness', label: '就绪', detail: '可选为下场遭遇', tone: 'ready' },
+      { key: 'risk', label: '风险', detail: '未知', tone: 'muted' },
+      { key: 'environment', label: '环境', detail: '平稳', tone: '' },
+      { key: 'intel', label: '情报', detail: '敌情未明', tone: 'muted' },
     ])
-    expect(map.nodes.find(node => node.id === 'armory').travelPlan.encounterCue).toBe('Encounter ahead: Armory Ambush')
+    expect(map.nodes.find(node => node.id === 'armory').travelPlan.encounterCue).toBe('前方遭遇 · Armory Ambush')
     expect(map.currentNode.routes[0]).toMatchObject({
       destinationId: 'armory',
       destinationEncounterCount: 1,

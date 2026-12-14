@@ -52,6 +52,7 @@ import JournalModal from '../components/adventure/JournalModal'
 import SessionChronicleModal from '../components/SessionChronicleModal'
 import CheckpointModal from '../components/adventure/CheckpointModal'
 import LootModal from '../components/adventure/LootModal'
+import ParchmentMiniMap from '../components/adventure/ParchmentMiniMap'
 import LocationMapModal from '../components/adventure/LocationMapModal'
 import PrepareSpellsModal from '../components/adventure/PrepareSpellsModal'
 import CharacterCommandRecovery from '../components/inventory/CharacterCommandRecovery'
@@ -487,6 +488,20 @@ export default function Adventure() {
   } = useAdventureDerivedState({ session, player, companions, logs })
   useGameMusic(session ? 'explore' : null)
 
+  const sharedMutationBlocked = isMultiplayerSession && !isMySpeakTurn
+  const travelBlockedReason = actionBlockedReason || actorBlockedReason
+    || (!actingCharacter && '请先选择一名在场角色。')
+    || (sharedMutationBlocked && '请等待你的发言回合。')
+    || (isLoading && '正在结算行动，请稍候。')
+    || (pendingCheck && '请先完成当前检定。')
+    || ((pendingExplorationReaction || explorationReactionRetry) && '请先处理探索反应。')
+    || (restCommandPending && '请先完成休整。')
+    || (encounterSelectingId && '正在选择遭遇，请稍候。')
+    || ''
+  const travel = text => {
+    if (!travelBlockedReason) return handleAction(text)
+  }
+
   const handleSelectEncounterTemplate = async (templateId) => {
     if (!templateId) return
     if (gameplayBlocked) {
@@ -504,9 +519,9 @@ export default function Adventure() {
           location_graph: result?.location_graph || prev.game_state?.location_graph,
         },
       } : prev)
-      addLog('system', `Encounter active: ${result?.template?.name || templateId}`, 'system')
+      addLog('system', `已选定遭遇 · ${result?.template?.name || templateId}`, 'system')
     } catch (e) {
-      setError(e.message || 'Failed to select encounter')
+      setError(e.message || '无法选择遭遇。')
     } finally {
       setEncounterSelectingId('')
     }
@@ -589,8 +604,10 @@ export default function Adventure() {
         <LocationMapModal
           graph={locationGraph}
           selectingTemplateId={encounterSelectingId}
-          disabled={gameplayBlocked}
-          disabledReason={encounterSelectBlockedReason}
+          onTravel={travel}
+          travelBlockedReason={travelBlockedReason}
+          disabled={gameplayBlocked || sharedMutationBlocked || isLoading}
+          disabledReason={encounterSelectBlockedReason || travelBlockedReason}
           onSelectEncounter={handleSelectEncounterTemplate}
           onClose={() => setMapOpen(false)}
         />
@@ -638,6 +655,7 @@ export default function Adventure() {
 
       <AdventureTopBar
         onFeedback={() => setFeedbackTarget({})}
+        onOpenMap={() => setMapOpen(true)}
         session={session}
         player={player}
         isLoading={isLoading}
@@ -669,6 +687,8 @@ export default function Adventure() {
         data-has-speaker={stageFocus.mode === 'speaker' ? 'true' : 'false'}
         data-speaker-tone={stageFocus.speaker?.tone || 'neutral'}
       >
+        <ParchmentMiniMap graph={locationGraph} onOpen={() => setMapOpen(true)}
+          onTravel={travel} blockedReason={travelBlockedReason} />
         <div className="adventure-v2-left-stage">
           <AdventureSituation session={session} quest={questLine} scene={sceneVibe} generatedArt={artwork?.scene}
             actor={actingCharacter || player} controllers={controllers} pendingCheck={pendingCheck} />

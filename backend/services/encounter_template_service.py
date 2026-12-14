@@ -776,7 +776,10 @@ def _preserve_template_runtime_fields(
         previous = existing_by_id.get(str(template.get("id")))
         if not previous:
             continue
-        for key in ("status", "triggered_at", "resolved_at", "selected"):
+        for key in (
+            "status", "triggered_at", "resolved_at", "selected", "triggered", "declared", "claimed",
+            "resolved", "discovered", "revealed", "public", "visibility",
+        ):
             if key in previous:
                 template[key] = previous[key]
     return templates

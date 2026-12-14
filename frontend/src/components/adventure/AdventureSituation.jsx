@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import EntityMedallion from '../EntityMedallion'
+import BrassCrisisWatch from './BrassCrisisWatch'
 import AdventureSceneArt from './AdventureSceneArt'
 import { characterHealth, characterIdentity, getAdventureSceneArt } from '../../utils/adventurePresentation'
 import { useModuleArtUrl } from '../../hooks/useModuleArtwork'
@@ -9,7 +10,6 @@ export default function AdventureSituation({ session, quest, scene, actor, contr
     try { return localStorage.getItem('adventure-art-hidden') === 'true' } catch { return false }
   })
   const world = session?.game_state?.gameplay?.world
-  const minutes = world?.clock?.elapsed_minutes
   const milestones = session?.game_state?.gameplay?.progression?.milestones || []
   const milestone = milestones.find(item => !item.achieved) || milestones.at(-1)
   const completed = quest ? quest.status === 'completed' : milestone?.achieved
@@ -25,7 +25,7 @@ export default function AdventureSituation({ session, quest, scene, actor, contr
     {art.id && !artHidden && <AdventureSceneArt key={art.id} art={art} />}
     <div className="adventure-situation-main">
       <div className="adventure-situation-meta"><span>{art.location || '冒险途中'}</span>
-        {Number.isFinite(minutes) && <span>历时 {Math.floor(minutes / 60)} 小时 {minutes % 60} 分</span>}
+        <BrassCrisisWatch watch={session?.game_state?.gameplay?.crisis_watch} clock={world?.clock} scene={scene} quest={quest} />
         {scene?.tension && <span>{scene.tension}</span>}
       </div>
       <span className="adventure-chapter-label">{completed ? '目标已达成' : '当前篇章'}</span>

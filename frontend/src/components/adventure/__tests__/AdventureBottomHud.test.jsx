@@ -65,10 +65,10 @@ describe('AdventureBottomHud', () => {
     const tools = screen.getByLabelText('Adventure tools')
     expect(tools).toHaveClass('adventure-bottom-actions')
 
-    const map = within(tools).getByRole('button', { name: 'Map: Open mapped locations and encounter templates.' })
+    const map = within(tools).getByRole('button', { name: '地城图 · 查看已知地点和遭遇' })
     expect(map).toHaveClass('adventure-tool-button')
-    expect(map).toHaveAttribute('title', 'Open mapped locations and encounter templates.')
-    expect(within(map).getByText('2 loc')).toHaveClass('adventure-tool-badge')
+    expect(map).toHaveAttribute('title', '查看已知地点和遭遇')
+    expect(within(map).getByText('2 处')).toHaveClass('adventure-tool-badge')
     const loot = within(tools).getByRole('button', { name: 'Loot: Open discovered rewards and party distribution.' })
     expect(loot).toHaveAttribute('title', 'Open discovered rewards and party distribution.')
     const journal = within(tools).getByRole('button', { name: 'Journal: Open quests, clues, companions, locations, and decisions.' })
@@ -104,11 +104,11 @@ describe('AdventureBottomHud', () => {
     )
 
     const map = screen.getByRole('button', {
-      name: 'Map unavailable: Map appears after the DM records at least one known location.',
+      name: '地城图 · 主持人记录首个已知地点后即可查看地图。',
     })
     expect(map).toBeDisabled()
-    expect(map).toHaveAttribute('title', 'Map appears after the DM records at least one known location.')
-    expect(screen.queryByText(/loc$/)).not.toBeInTheDocument()
+    expect(map).toHaveAttribute('title', '主持人记录首个已知地点后即可查看地图。')
+    expect(screen.queryByText(/\d 处$/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Loot: Open discovered rewards and party distribution.' })).toBeEnabled()
   })
 })

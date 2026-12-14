@@ -1,4 +1,4 @@
-import { getLocationGraphSummary } from '../../utils/locationGraph'
+import { getLocationGraphSummary, mapLabel } from '../../utils/locationGraph'
 import { filterPublicClues, filterPublicRecentUpdates } from '../../utils/clueVisibility'
 
 const RECENT_TYPE_LABELS = {
@@ -98,9 +98,9 @@ export default function AdventureQuestHud({
     : ''
   const encounterHudTitle = locationSummary
     ? [
-        locationSummary.nextEncounterActive ? 'Active encounter' : 'Encounter',
+        locationSummary.nextEncounterActive ? '已选遭遇' : '已知遭遇',
         locationSummary.nextEncounterName,
-        locationSummary.nextEncounterDifficulty,
+        mapLabel(locationSummary.nextEncounterDifficulty, ''),
         locationSummary.nextEncounterEnemies.join(' / '),
       ].filter(Boolean).join('\n')
     : ''
@@ -154,7 +154,7 @@ export default function AdventureQuestHud({
               className={`location-encounter-pill ${locationSummary.nextEncounterActive ? 'active' : ''}`}
               title={encounterHudTitle}
             >
-              {locationSummary.nextEncounterActive ? 'ACTIVE' : 'ENC'} {locationSummary.encounterCount}
+              {locationSummary.nextEncounterActive ? '已选' : '遭遇'} {locationSummary.encounterCount}
             </span>
           )}
         </>

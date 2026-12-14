@@ -12,7 +12,7 @@ import re
 from copy import deepcopy
 from typing import Any
 
-from services.encounter_template_service import attach_encounter_templates_to_graph, template_environment_pressure
+from services.encounter_template_service import attach_encounter_templates_to_graph
 from schemas.scene_visual import public_scene_visual
 
 
@@ -53,6 +53,7 @@ def build_location_graph_from_module(parsed: dict[str, Any] | None) -> dict[str,
             "order": len(nodes),
             "source": "module_scene",
             "visited": len(nodes) == 0,
+            **{key: True for key in ("discovered", "revealed", "public") if scene.get(key) is True},
         })
 
     if not nodes:
@@ -79,12 +80,25 @@ def build_location_graph_from_module(parsed: dict[str, Any] | None) -> dict[str,
 def ensure_location_graph_state(
     game_state: dict[str, Any] | None,
     parsed: dict[str, Any] | None,
+    *,
+    for_display: bool = False,
 ) -> dict[str, Any]:
     state = deepcopy(game_state or {})
     graph = state.get("location_graph")
     if not _is_valid_graph(graph):
-        state["location_graph"] = build_location_graph_from_module(parsed)
-    else:
+        # Some older saves record only the current room. Never replace that room
+        # with the module start when reading local rest conditions for the watch.
+        current = graph.get("current_location_id") if isinstance(graph, dict) else None
+        if for_display and current is not None and str(current):
+            scenes = (parsed or {}).get("scenes") or []
+            scene = next((row for row in scenes if isinstance(row, dict)
+                          and str(row.get("id")) == str(current)), {})
+            name = scene.get("title") or scene.get("name") or scene.get("location") or "当前所在"
+            graph["nodes"] = [{"id": str(current), "name": name, "visited": True}]
+        else:
+            state["location_graph"] = build_location_graph_from_module(parsed)
+    elif not (for_display and graph.get("encounter_templates")):
+        # A read must not erase saved declarations when module definitions are unavailable.
         state["location_graph"] = attach_encounter_templates_to_graph(graph, parsed)
     state["location_graph"] = _attach_scene_visuals(state["location_graph"], parsed)
     return state
@@ -488,84 +502,8 @@ def tag_player_choices_with_location_exits(
 
 
 def public_location_graph(graph: dict[str, Any] | None) -> dict[str, Any]:
-    if not _is_valid_graph(graph):
-        return {}
-
-    raw_nodes = [
-        node for node in list(graph.get("nodes") or [])
-        if isinstance(node, dict)
-    ]
-    if not raw_nodes:
-        return {}
-
-    current_id = str(
-        graph.get("current_location_id")
-        or next((node.get("id") for node in raw_nodes if node.get("visited")), raw_nodes[0].get("id"))
-    )
-    visible_nodes = []
-    for index, node in enumerate(raw_nodes):
-        node_id = str(node.get("id") or f"location_{index}")
-        if not _is_public_node(node, node_id, current_id):
-            continue
-        visible_nodes.append({
-            "id": node_id,
-            "name": str(node.get("name") or f"Location {len(visible_nodes) + 1}"),
-            "description": str(node.get("description") or "")[:500],
-            "order": node.get("order", index),
-            "source": str(node.get("source") or ""),
-            "visited": bool(node.get("visited") or node_id == current_id),
-            **({"visual": public_scene_visual(node["visual"])}
-               if node_id == current_id and public_scene_visual(node.get("visual")) else {}),
-        })
-
-    if not visible_nodes:
-        node = next(
-            (item for item in raw_nodes if str(item.get("id") or "") == current_id),
-            raw_nodes[0],
-        )
-        visible_nodes.append({
-            "id": str(node.get("id") or current_id or "location_0"),
-            "name": str(node.get("name") or "Current Location"),
-            "description": str(node.get("description") or "")[:500],
-            "order": node.get("order", 0),
-            "source": str(node.get("source") or ""),
-            "visited": True,
-        })
-
-    visible_ids = {str(node["id"]) for node in visible_nodes}
-    public_edges = []
-    for index, edge in enumerate(list(graph.get("edges") or [])):
-        if not isinstance(edge, dict) or _is_hidden_edge(edge):
-            continue
-        source = str(edge.get("from") or "")
-        target = str(edge.get("to") or "")
-        if source not in visible_ids or target not in visible_ids:
-            continue
-        public_edges.append({
-            key: edge[key]
-            for key in ("id", "from", "to", "type", "label", "name", "locked", "requires_key", "status", "one_way", "oneWay", "dc", "check_type")
-            if key in edge
-        })
-        public_edges[-1].setdefault("id", f"edge_{index}")
-        public_edges[-1].setdefault("from", source)
-        public_edges[-1].setdefault("to", target)
-        public_edges[-1].setdefault("type", "route")
-
-    public_current_id = current_id if current_id in visible_ids else visible_nodes[0]["id"]
-    public_graph = {
-        "version": graph.get("version", LOCATION_GRAPH_VERSION),
-        "current_location_id": public_current_id,
-        "nodes": visible_nodes,
-        "edges": public_edges,
-    }
-    public_templates = _public_encounter_templates(graph, visible_ids)
-    if public_templates:
-        public_graph["encounter_templates"] = public_templates
-        public_template_ids = {str(template.get("id")) for template in public_templates}
-        selected_template_id = str(graph.get("selected_encounter_template_id") or "")
-        if selected_template_id in public_template_ids:
-            public_graph["selected_encounter_template_id"] = selected_template_id
-    return public_graph
+    from services.exploration_map_projection_service import project_public_location_graph
+    return project_public_location_graph(graph, {}, {}, {})
 
 
 def _is_valid_graph(graph: Any) -> bool:
@@ -613,41 +551,6 @@ def _find_edge(edges: list[dict[str, Any]], source: str, target: str) -> dict[st
 
 def _has_edge_between(edges: list[dict[str, Any]], source: str, target: str) -> bool:
     return bool(_find_edge(edges, source, target) or _find_edge(edges, target, source))
-
-
-def _public_encounter_templates(
-    graph: dict[str, Any],
-    visible_location_ids: set[str],
-) -> list[dict[str, Any]]:
-    templates = graph.get("encounter_templates") if isinstance(graph.get("encounter_templates"), list) else []
-    public_templates = []
-    for template in templates:
-        if not isinstance(template, dict) or not _is_public_template(template):
-            continue
-        location_id = str(template.get("location_id") or "")
-        if location_id and location_id not in visible_location_ids:
-            continue
-        public_template = {
-            key: template[key]
-            for key in ("id", "location_id", "status", "selected", "name", "difficulty_hint", "xp_budget")
-            if key in template
-        }
-        pressure = template_environment_pressure(template)
-        if pressure.get("pressure") != "none":
-            public_template["environment_pressure"] = pressure
-        public_templates.append(public_template)
-    return public_templates
-
-
-def _is_public_template(template: dict[str, Any]) -> bool:
-    status = str(template.get("status") or "hidden")
-    return bool(
-        template.get("selected")
-        or template.get("discovered")
-        or template.get("revealed")
-        or template.get("public")
-        or status in {"triggered", "claimed", "resolved"}
-    )
 
 
 def _choice_text(choice: Any) -> str:
@@ -738,22 +641,3 @@ def _normalize_choice_match(value: Any) -> str:
 
 def _usable_exit_match_token(value: str) -> bool:
     return len(value) >= 2
-
-
-def _is_public_node(node: dict[str, Any], node_id: str, current_id: str) -> bool:
-    return bool(
-        node.get("visited")
-        or node.get("discovered")
-        or node.get("revealed")
-        or node.get("public")
-        or str(node_id) == str(current_id)
-    )
-
-
-def _is_hidden_edge(edge: dict[str, Any]) -> bool:
-    return bool(
-        edge.get("hidden")
-        or edge.get("secret")
-        or edge.get("status") == "hidden"
-        or edge.get("type") == "hidden"
-    )

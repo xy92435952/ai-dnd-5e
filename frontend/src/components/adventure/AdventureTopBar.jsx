@@ -41,6 +41,7 @@ export default function AdventureTopBar({
   onOpenPrepare,
   onOpenCharacter,
   onFeedback,
+  onOpenMap,
 }) {
   const syncTitle = syncBlocked ? syncBlockedReason || '房间正在重新同步，请恢复连接后再操作。' : undefined
   const sharedTitle = sharedMutationBlocked ? sharedMutationBlockedReason || 'Only the current speaker can change shared campaign state.' : undefined
@@ -78,6 +79,7 @@ export default function AdventureTopBar({
       </div>
       <div className="adventure-topbar-actions right">
         <AudioControls />
+        {onOpenMap && <TopBarButton label="地图" title="展开羊皮卷地城图" onClick={onOpenMap}>🗺 地图</TopBarButton>}
         {onFeedback && <TopBarButton label="反馈" title="提交回合反馈" tone="report-trigger" onClick={onFeedback}>⚑ 反馈</TopBarButton>}
         <TopBarButton
           label="Dialogue history"

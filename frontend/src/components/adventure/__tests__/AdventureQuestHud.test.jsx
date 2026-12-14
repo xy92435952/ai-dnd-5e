@@ -72,7 +72,7 @@ describe('AdventureQuestHud', () => {
     expect(screen.getByText(/地图/)).toBeInTheDocument()
     expect(screen.getByText('矿村井口')).toBeInTheDocument()
     expect(screen.getByText((_, element) => element?.textContent === '2/2')).toBeInTheDocument()
-    expect(screen.queryByText('ENC 1')).not.toBeInTheDocument()
+    expect(screen.queryByText('遭遇 1')).not.toBeInTheDocument()
     expect(screen.getByText('羁绊')).toBeInTheDocument()
     const bonds = screen.getByText('羁绊').parentElement
     const bondSignal = within(bonds).getByText('艾琳').parentElement
@@ -176,11 +176,11 @@ describe('AdventureQuestHud', () => {
       />,
     )
 
-    const activeEncounter = screen.getByText('ACTIVE 1')
+    const activeEncounter = screen.getByText('已选 1')
     expect(activeEncounter).toHaveClass('location-encounter-pill', 'active')
     expect(activeEncounter).toHaveAttribute(
       'title',
-      ['Active encounter', 'Construct Patrol', 'moderate', 'Clockwork Construct'].join('\n'),
+      ['已选遭遇', 'Construct Patrol', '中等', 'Clockwork Construct'].join('\n'),
     )
   })
 })

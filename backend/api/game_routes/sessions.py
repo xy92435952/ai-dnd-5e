@@ -14,13 +14,12 @@ from services.game_opening_service import build_opening_choices, generate_openin
 from services.location_graph_service import (
     build_location_graph_from_module,
     ensure_location_graph_state,
-    public_location_graph,
 )
 from services.loot_service import build_loot_pool_from_module, ensure_loot_state, public_loot_pool
 from services.module_content import get_first_scene_description, get_module_content
 from services.room_group_service import ensure_multiplayer_state
 from services.combat_thrown_recovery_service import public_thrown_recovery_pool
-from services.gameplay_domain import initialize_gameplay, public_gameplay_state
+from services.gameplay_domain import initialize_gameplay
 from services.world_state_service import initialize_module_world
 from services.progression_service import initialize_module_progression
 
@@ -178,14 +177,14 @@ async def get_session(
     logs = list(reversed(log_result.scalars().all()))
     game_state = ensure_location_graph_state(
         await pending_control_projection(db, session),
-        parsed,
+        parsed, for_display=True,
     )
     game_state = ensure_loot_state(
         game_state,
         parsed,
     )
     public_state = dict(game_state or {})
-    public_state["location_graph"] = public_location_graph(public_state.get("location_graph"))
+    public_state.setdefault("gameplay", None)  # Legacy saves use the default world and clock.
     public_state["loot_pool"] = public_loot_pool(public_state.get("loot_pool"))
     public_state["thrown_weapon_recovery_pool"] = public_thrown_recovery_pool(
         public_state.get("thrown_weapon_recovery_pool")
@@ -202,9 +201,6 @@ async def get_session(
     if (session.game_state or {}).get('_feather_fall_motion'):
         from services.feather_fall_motion_service import public_feather_fall_descents
         public_state['feather_fall_descents'] = public_feather_fall_descents(session, set(controlled_ids))
-    public_state["gameplay"] = public_gameplay_state(
-        session, viewer_character_id=set(controlled_ids),
-    )
     public_state["gameplay"]["controllers"] = {
         str(character.id): controller_for(session, character).model_dump(mode="json") for character in party
     }

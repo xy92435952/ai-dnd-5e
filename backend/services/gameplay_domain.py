@@ -102,6 +102,36 @@ def initialize_gameplay(session, characters=(), *, rules: RulesProfile | None = 
     return state
 
 
+def _crisis_watch(world, visible):
+    clock = world.clock
+    elapsed = clock.elapsed_minutes
+    hour = elapsed // 60 % 24
+    if 5 <= hour < 7:
+        phase, label = 'dawn', '破晓'
+    elif 7 <= hour < 17:
+        phase, label = 'day', '白昼'
+    elif 17 <= hour < 19:
+        phase, label = 'dusk', '黄昏'
+    else:
+        phase, label = 'night', '深夜'
+    deadlines = []
+    for event in sorted(world.events.values(), key=lambda item: (item.due_minute, item.id)):
+        if event.fired or event.npc_long_rest is not None or not visible(event):
+            continue
+        remaining = max(0, event.due_minute - elapsed)
+        deadlines.append({
+            'id': event.id, 'description': event.description, 'due_minute': event.due_minute,
+            'remaining_minutes': remaining,
+            'urgency': 'imminent' if remaining <= 15 else 'pressing' if remaining <= 60 else 'approaching',
+        })
+    return {
+        'elapsed_minutes': elapsed, 'subminute_rounds': clock.subminute_rounds,
+        'day_number': elapsed // 1440 + 1, 'phase_key': phase, 'phase_label': label,
+        'rest_allowed': world.rest_conditions.rest_allowed, 'can_sleep': world.rest_conditions.can_sleep,
+        'public_deadlines': deadlines,
+    }
+
+
 def public_gameplay_state(session, *, viewer_character_id: CharacterView = None) -> dict:
     state = read_gameplay_state(session)
     from services.world_state_service import effective_rest_conditions
@@ -118,11 +148,15 @@ def public_gameplay_state(session, *, viewer_character_id: CharacterView = None)
         and v.physical_creature is None
         and not (v.physical_part and (v.physical_part.item_id or v.physical_part.joined))}
     state.world.facts = {k: v for k, v in state.world.facts.items() if visible(v)}
-    # Future event descriptions/effects can reveal the module's hidden timeline.
+    watch = _crisis_watch(state.world, visible)
+    # Only the deadline allow-list above can leave the server.
     state.world.events = {}
     # Cached checks may contain private narrative. Restore through actor-scoped
     # last_turn, never through the public world snapshot.
     public = state.model_dump(mode="json", exclude={"adjudication", "rests", "progression"})
+    from services.exploration_map_projection_service import mask_undiscovered_places
+    mask_undiscovered_places((session.game_state or {}).get('location_graph'), public['world'], viewer_character_id)
+    public['crisis_watch'] = watch
     public['world'].pop('physical_scene', None)
     for entity in public['world']['entities'].values():
         entity.pop('statistics', None)
