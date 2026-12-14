@@ -118,27 +118,38 @@ def character_reaction_spell_names(character, legacy_fields=('known_spells', 'pr
     return character_spell_names(character, legacy_fields)
 
 
+@lru_cache(maxsize=8)
+def _catalog_identity_maps(signature):
+    """Index only identity-bearing catalog fields. Never cache a character's bindings."""
+    names_by_id = {}
+    ids_by_name = {}
+    for name, name_en, rules_version in signature:
+        if rules_version != '5e_2014':
+            continue
+        identity = identity_for_catalog_spell(name, {'name_en': name_en}) or (reference_identity(name) if not name_en else None)
+        if identity:
+            spell_id = identity['spell_id']
+            prior = reference_identity(name)
+            if prior and prior['spell_id'] != spell_id:
+                raise ValueError('目录复用了另一法术的既有别名，须先核实身份迁移。')
+            if spell_id in names_by_id and names_by_id[spell_id] != name:
+                raise ValueError('目录中存在重复法术身份，须先核实，不能按名字猜测。')
+            names_by_id[spell_id] = name
+            ids_by_name[name] = spell_id
+    return names_by_id, ids_by_name
+
+
 class SpellReferenceIndex:
     def __init__(self, catalog=None, record=None):
         if catalog is None:
             from services.spell_service import SPELL_REGISTRY
             catalog = SPELL_REGISTRY
         self.catalog = catalog
-        self.names_by_id = {}
-        self.ids_by_name = {}
-        for name, spell in catalog.items():
-            if spell.get('rules_version', '5e_2014') != '5e_2014':
-                continue
-            identity = identity_for_catalog_spell(name, spell) or (reference_identity(name) if not spell.get('name_en') else None)
-            if identity:
-                spell_id = identity['spell_id']
-                prior = reference_identity(name)
-                if prior and prior['spell_id'] != spell_id:
-                    raise ValueError('目录复用了另一法术的既有别名，须先核实身份迁移。')
-                if spell_id in self.names_by_id and self.names_by_id[spell_id] != name:
-                    raise ValueError('目录中存在重复法术身份，须先核实，不能按名字猜测。')
-                self.names_by_id[spell_id] = name
-                self.ids_by_name[name] = spell_id
+        signature = tuple((name, spell.get('name_en'), spell.get('rules_version', '5e_2014'))
+                          for name, spell in catalog.items())
+        names, ids = _catalog_identity_maps(signature)
+        self.names_by_id = names.copy()
+        self.ids_by_name = ids.copy()
         self.bindings = {}
         if record is not None:
             if not isinstance(record, dict) or record.get('version') != 1 or not isinstance(record.get('bindings'), dict):

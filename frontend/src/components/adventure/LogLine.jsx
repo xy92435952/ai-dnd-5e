@@ -1,3 +1,4 @@
+import LogFeedbackButton from '../LogFeedbackButton'
 /**
  * LogLine — chat 模式下日志列表里的单条气泡。
  *
@@ -28,7 +29,7 @@ function VisibilityBadge({ visibility, shared = false }) {
   )
 }
 
-function LogShell({ role, entryRole, speakerTone, speakerFocused, onFocusSpeaker, children }) {
+function LogShell({ flag, role, entryRole, speakerTone, speakerFocused, onFocusSpeaker, children }) {
   return (
     <div
       className={`dialogue-log-item ${role}${speakerFocused ? ' v2-speaker-focused' : ''}`}
@@ -39,6 +40,7 @@ function LogShell({ role, entryRole, speakerTone, speakerFocused, onFocusSpeaker
         if (!event.target.closest('button[data-whisper-share]')) onFocusSpeaker()
       } : undefined}
     >
+      {flag}
       {children}
     </div>
   )
@@ -51,11 +53,13 @@ export default function LogLine({
   activeSpeakerKey = '',
   onFocusSpeaker = null,
   onShareWhisper = null,
+  onFeedback = null,
 }) {
   const [sharing, setSharing] = useState(false)
   const sharingRef = useRef(false)
   const role = entry.role
   const txt = presentAdventureLog(extractNarrative(entry.content), role)
+  const flag = !entry.localOnly && <LogFeedbackButton logId={entry.id} content={txt} onFeedback={onFeedback} />
   const detectedSpeaker = (people.length > 0 || partyCharacters.length > 0 || role === 'dm' || role === 'companion' || role === 'whisper')
     ? detectLogSpeaker({ entry, people, partyCharacters })
     : null
@@ -80,7 +84,7 @@ export default function LogLine({
     }
     const badge = <span>✦ [{skill} · {character} 被动 {score}]</span>
     return (
-      <LogShell role="whisper" entryRole="低语" speakerTone="whisper"
+      <LogShell flag={flag} role="whisper" entryRole="低语" speakerTone="whisper"
         speakerFocused={speakerFocused} onFocusSpeaker={handleSelectSpeaker}>
         <div className="dialogue-whisper-heading">
           {handleSelectSpeaker
@@ -99,7 +103,7 @@ export default function LogLine({
   }
   if (role === 'dm') {
     return (
-      <LogShell
+      <LogShell flag={flag}
         role="dm"
         entryRole="DM"
         speakerTone={detectedSpeaker?.tone}
@@ -115,7 +119,7 @@ export default function LogLine({
   }
   if (role === 'player') {
     return (
-      <LogShell role="player" entryRole="玩家">
+      <LogShell flag={flag} role="player" entryRole="玩家">
         <p className="dialogue-log-line dialogue-log-line-player">► {renderLightMarkdown(txt, '#fff8dd')}</p>
       </LogShell>
     )
@@ -123,7 +127,7 @@ export default function LogLine({
   if (role === 'companion') {
     const speaker = entry.speaker || entry.companion_speaker || '队友'
     return (
-      <LogShell
+      <LogShell flag={flag}
         role="companion"
         entryRole={`队友 ${speaker}`}
         speakerTone={detectedSpeaker?.tone || 'ally'}
@@ -136,14 +140,14 @@ export default function LogLine({
   }
   if (role === 'dice') {
     return (
-      <LogShell role="dice" entryRole="骰子">
+      <LogShell flag={flag} role="dice" entryRole="骰子">
         <p className="dialogue-log-line dialogue-log-line-dice">🎲 {txt}</p>
       </LogShell>
     )
   }
   // system / other
   return (
-    <LogShell role="system" entryRole="系统">
+    <LogShell flag={flag} role="system" entryRole="系统">
       <p className="dialogue-log-line dialogue-log-line-system">
         {txt}
       </p>

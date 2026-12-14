@@ -113,6 +113,7 @@ export function useAdventureUiState() {
       : content
     setLogs(prev => [...prev, {
       id: `${role}-${Date.now()}-${Math.random()}`,
+      localOnly: true,
       role,
       content: displayContent,
       log_type: logType,

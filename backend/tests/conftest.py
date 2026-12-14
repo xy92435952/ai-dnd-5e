@@ -445,15 +445,22 @@ def server_dice(monkeypatch):
         monkeypatch.setattr(checks, "roll_dice", roll)
     return configure
 
+@pytest.fixture(scope="session")
+def sample_password_hash():
+    """Reuse only the bcrypt result for this fixed fixture password, never a user or session."""
+    import bcrypt
+    return bcrypt.hashpw(b"password", bcrypt.gensalt()).decode()
+
+
 @pytest_asyncio.fixture
-async def sample_user(db_session):
+async def sample_user(db_session, sample_password_hash):
     """插入一个测试用户并返回 ORM 对象。"""
     from models import User
-    import uuid as _uuid, bcrypt
+    import uuid as _uuid
     u = User(
         id=str(_uuid.uuid4()),
         username="testuser",
-        password_hash=bcrypt.hashpw(b"password", bcrypt.gensalt()).decode(),
+        password_hash=sample_password_hash,
         display_name="测试玩家",
     )
     db_session.add(u)

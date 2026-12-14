@@ -31,14 +31,18 @@ def support_entry(status, summary, *, combat_mode='unavailable', limitations=())
             'rules_version': '5e_2014', 'scope': '当前游戏实现'}
 
 
-def spell_support(name, spell):
+def _registry_names():
+    from services.spell_service import SPELL_REGISTRY
+    return {**{k.casefold(): v.get('name_en', k) for k, v in SPELL_REGISTRY.items()},
+            **{str(v.get('name_en', k)).casefold(): v.get('name_en', k) for k, v in SPELL_REGISTRY.items()}}
+
+
+def spell_support(name, spell, *, _names=None):
     canonical = str(spell.get('name_en') or name)
     # Resolve localized names from the authoritative registry only. A caller's
     # support field is intentionally ignored.
-    from services.spell_service import SPELL_REGISTRY
     from services.combat_spell_effect_service import SPELL_CONDITIONS, RESURRECTION_SPELLS
-    lookup = {**{k.casefold(): v.get('name_en', k) for k, v in SPELL_REGISTRY.items()},
-              **{str(v.get('name_en', k)).casefold(): v.get('name_en', k) for k, v in SPELL_REGISTRY.items()}}
+    lookup = _registry_names() if _names is None else _names
     aliases = {'睡眠术': 'Sleep', '迷踪步': 'Misty Step'}
     canonical = aliases.get(canonical, lookup.get(canonical.casefold(), canonical))
     canonical = next((key for key in REACTIONS | CONDITIONS | NARRATIVE | set(MISSING)
@@ -262,14 +266,20 @@ def spell_support(name, spell):
     return support_entry('unsupported', '此能力尚无已接入的战斗效果，暂不能在战斗中施放。')
 
 
-def with_spell_support(name, spell):
+def catalog_with_support(entries):
+    """Build the alias lookup once per catalog read, including during draft validation."""
+    names = _registry_names()
+    return [with_spell_support(name, spell, _names=names) for name, spell in entries]
+
+
+def with_spell_support(name, spell, *, _names=None):
     from services.spell_reference_service import public_spell_identity
     from services.spell_material_service import material_requirement
     from services.spell_component_service import component_definition
     from services.combat_ice_storm_cast_service import is_ice_storm
     from services.combat_ice_storm_rules import ice_storm_area_enabled
     material = material_requirement(spell)
-    entry = {'name': name, **spell, 'support': spell_support(name, spell),
+    entry = {'name': name, **spell, 'support': spell_support(name, spell, _names=_names),
             **({'area_shape': 'cylinder'} if is_ice_storm(spell) and ice_storm_area_enabled() else {}),
             **({'material_component': material} if material else {}),
             'identity': public_spell_identity(name, spell), 'component_definition': component_definition(spell)}

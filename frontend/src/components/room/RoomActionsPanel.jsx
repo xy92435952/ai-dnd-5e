@@ -11,6 +11,7 @@ export default function RoomActionsPanel({
   syncBlocked = false,
   syncBlockedReason = '',
   onCreateChar,
+  onQuickCreate,
   onToggleStartReady,
   onFillAi,
   onStart,
@@ -47,6 +48,8 @@ export default function RoomActionsPanel({
           >
             ✦ 创建你的英雄 ✦
           </button>
+          {onQuickCreate && <button type="button" className="btn-ghost room-action-button"
+            disabled={controlsDisabled} onClick={onQuickCreate}>✦ 酒馆铜镜 · 极速建卡</button>}
         </div>
       )}
 

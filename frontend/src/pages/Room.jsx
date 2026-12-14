@@ -207,9 +207,9 @@ export default function Room() {
     })
   }
 
-  const onCreateChar = () => {
+  const onCreateChar = (quick = false) => {
     if (roomSyncBlocked) { setError(roomSyncBlockedReason); return }
-    nav(`/setup/${room.module_id}?roomSession=${sessionId}`)
+    nav(`/setup/${room.module_id}?roomSession=${sessionId}${quick ? '&mode=quick' : ''}`)
   }
 
   const onKick = (uid) => {
@@ -375,7 +375,7 @@ export default function Room() {
         myMember={myMember}
         syncBlocked={roomSyncBlocked}
         syncBlockedReason={roomSyncBlockedReason}
-        onCreateChar={onCreateChar}
+        onCreateChar={() => onCreateChar()} onQuickCreate={() => onCreateChar(true)}
         onToggleStartReady={onToggleStartReady}
         onFillAi={onFillAi}
         onStart={onStart}

@@ -27,6 +27,18 @@ def test_public_catalog_preserves_frozen_localized_alias_without_mutating_source
     assert public_spell_identity('守护屏障', {**SPELL_REGISTRY['护盾'], 'rules_version': '5e_2024'}) is None
 
 
+def test_catalog_index_tracks_renames_and_rules_editions_without_sharing_mutable_maps():
+    catalog = {'custom': {'name_en': 'Shield'}}
+    first = SpellReferenceIndex(catalog)
+    first.names_by_id.clear()
+    first.ids_by_name.clear()
+    assert SpellReferenceIndex(catalog).canonical('Shield') == 'custom'
+    catalog['custom']['name_en'] = 'Fireball'
+    assert SpellReferenceIndex(catalog).canonical('Fireball') == 'custom'
+    catalog['custom']['rules_version'] = '5e_2024'
+    assert SpellReferenceIndex(catalog).identity_id('custom') is None
+
+
 def test_exact_localized_english_canonical_and_id_references_share_identity():
     index = SpellReferenceIndex()
     assert index.choices(['护盾', 'Shield', '  shield ', sid('Shield')]) == ['护盾'] * 4

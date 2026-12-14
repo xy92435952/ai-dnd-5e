@@ -4,6 +4,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom'
 
 const {
   moduleGetMock,
+  quickDraftMock,
   roomSetupMock,
   claimCharMock,
   optionsMock,
@@ -13,6 +14,7 @@ const {
   createSessionMock,
 } = vi.hoisted(() => ({
   moduleGetMock: vi.fn(),
+  quickDraftMock: vi.fn(),
   roomSetupMock: vi.fn(),
   claimCharMock: vi.fn(),
   optionsMock: vi.fn(),
@@ -30,6 +32,7 @@ vi.mock('../../api/client', () => ({
     options: optionsMock,
     veterans: veteransMock,
     create: createMock,
+    quickDraft: quickDraftMock,
     generateParty: generatePartyMock,
   },
   gameApi: {
@@ -207,6 +210,59 @@ describe('CharacterCreate shell polish', () => {
       ],
     })
     createSessionMock.mockResolvedValue({ session_id: 'session-1' })
+  })
+
+  async function mirror(room = false) {
+    const starter = starterCharacters.find(item => item.id === 'cleric')
+    const hero = { ...starter.character, name: '晨光', char_class: starter.class_zh, background: starter.background_zh,
+      race: '人类', module_id: 'mod-1', feats: [], catchphrase: '黎明将至', room_session_id: room ? 'room-1' : null }
+    const standard = Object.fromEntries(Object.entries(hero.ability_scores).map(([key, value]) =>
+      [key, [15, 14, 13, 12, 10, 8].indexOf(value)]))
+    optionsMock.mockResolvedValue(starterOptions)
+    quickDraftMock.mockResolvedValue({ character_request: hero, preview: {
+      standard_assignment: standard, final_scores: hero.ability_scores, passive_highlights: [], hp_max: 10, ac: 16,
+    } })
+    renderCreate('/setup/mod-1?mode=quick' + (room ? '&roomSession=room-1' : ''))
+    fireEvent.click(await screen.findByText(/凝视铜镜生成英雄/))
+    await screen.findByText(/一键铸造/)
+    expect(screen.getByTestId('mock-basics')).toBeInTheDocument()
+    return hero
+  }
+
+  it('starts a party from the mirror and retries the failed session step without recreating anyone', async () => {
+    const hero = await mirror()
+    fireEvent.change(screen.getByLabelText(/同行人数/), { target: { value: '2' } })
+    createSessionMock.mockRejectedValueOnce(new Error('暂未开团'))
+    fireEvent.click(screen.getByText(/一键铸造/))
+    expect(await screen.findByText('暂未开团')).toBeInTheDocument()
+    fireEvent.click(screen.getByText(/一键铸造/))
+    fireEvent.click(await screen.findByTestId('legend-forge'))
+    expect(await screen.findByTestId('adventure-route')).toBeInTheDocument()
+    expect(createMock).toHaveBeenCalledWith(hero)
+    expect(createMock).toHaveBeenCalledOnce()
+    expect(generatePartyMock).toHaveBeenCalledOnce()
+    expect(createSessionMock).toHaveBeenCalledWith(expect.objectContaining({ companion_ids: ['ally-1'], save_name: '晨光的冒险' }))
+  })
+
+  it('claims the room seat from a quick draft without creating a session', async () => {
+    const hero = await mirror(true)
+    fireEvent.click(screen.getByText(/一键铸造/))
+    expect(await screen.findByTestId('room-route')).toBeInTheDocument()
+    expect(createMock).toHaveBeenCalledWith(hero)
+    expect(claimCharMock).toHaveBeenCalledWith('room-1', 'char-1')
+    expect(createSessionMock).not.toHaveBeenCalled()
+  })
+
+  it('loads mirror spells, standard scores and background into the editable creation flow', async () => {
+    const hero = await mirror()
+    fireEvent.click(screen.getByText('载入下方表单微调细节'))
+    for (const name of [/能力值/, /技能熟练/, /装备选择/, /法术选择/, /确认并选择队伍/]) {
+      fireEvent.click(screen.getByRole('button', { name }))
+    }
+    await waitFor(() => expect(createMock).toHaveBeenCalledWith(expect.objectContaining({
+      name: '晨光', ability_scores: hero.ability_scores, cantrips: hero.cantrips, known_spells: hero.known_spells,
+      subclass: 'Life', catchphrase: hero.catchphrase, proficient_skills: hero.proficient_skills,
+    })))
   })
 
   it.each(starterCharacters)('creates the editable $label preset without clearing choices during the class change', async preset => {

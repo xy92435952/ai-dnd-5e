@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from config import settings
 from database import init_db
 from api.auth import router as auth_router
+from api.feedback import router as feedback_router
 from api.tts import router as tts_router
 from api.modules import router as modules_router
 from api.module_studio import router as module_studio_router
@@ -70,6 +71,7 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(feedback_router)
 app.include_router(tts_router)
 app.include_router(modules_router)
 app.include_router(module_studio_router)

@@ -228,15 +228,15 @@ class SpellService:
     # ── 查询 ──────────────────────────────────────────────
 
     def get_all(self) -> list[dict]:
-        from services.rule_support_service import with_spell_support
-        return [with_spell_support(k, v) for k, v in SPELL_REGISTRY.items()]
+        from services.rule_support_service import catalog_with_support
+        return catalog_with_support(SPELL_REGISTRY.items())
 
     def get(self, name: str) -> Optional[dict]:
         return SPELL_REGISTRY.get(name)
 
     def get_for_class(self, class_name: str, max_slot_level: int = 9) -> list[dict]:
         """返回指定职业在当前等级可用的法术（含戏法）"""
-        from services.rule_support_service import with_spell_support
+        from services.rule_support_service import catalog_with_support
         if class_name in {'Artificer', '奇械师'}:
             from services.artificer_spell_list_service import artificer_spell_entry
             # The book list describes eligibility. Runtime definitions and support
@@ -245,7 +245,7 @@ class SpellService:
         else:
             eligible = [(name, spell) for name, spell in SPELL_REGISTRY.items() if class_name in spell.get("classes", [])]
         return sorted(
-            (with_spell_support(name, spell) for name, spell in eligible if spell["level"] <= max_slot_level),
+            catalog_with_support((name, spell) for name, spell in eligible if spell["level"] <= max_slot_level),
             key=lambda spell: (spell["level"], spell["name"]),
         )
 

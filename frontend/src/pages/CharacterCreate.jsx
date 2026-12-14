@@ -8,6 +8,7 @@ import { creationStepIssues, recommendedStandardArray } from '../utils/character
 import '../styles/ui-completion.css'
 import '../styles/session-chronicle.css'
 import starterCharacters from '../data/starterCharacters.json'
+import SoulMirrorQuickBuilder from '../components/character-create/SoulMirrorQuickBuilder'
 import LegendForge from '../components/LegendForge'
 import {
   CharacterCreateInfoModal as InfoModal,
@@ -217,6 +218,27 @@ export default function CharacterCreate() {
     })
   }, [availableSpells, spellCount, model.initialPreparation])
 
+  const quickProgress = useRef(null)
+  const applyDraft = ({ character_request: hero, preview }) => {
+    appliedPresetClassRef.current = form.char_class !== hero.char_class ? hero.char_class : null
+    setForm({ ...hero, subclass: hero.subclass || '', gender_label: hero.gender_label || '',
+      multiclassEnabled: false, multiclass_class: '', multiclass_level: 1 })
+    setScoreMethod('standard')
+    setStandardAssigned(preview.standard_assignment)
+    setChosenSkills(hero.proficient_skills)
+    setChosenCantrips(hero.cantrips)
+    setChosenSpells(hero.prepared_spells ?? hero.known_spells)
+    setEquipChoice(hero.equipment_choice)
+    setFightingStyle(hero.fighting_style || '')
+    setBonusLanguages(hero.bonus_languages)
+    setChosenFeats(hero.feats)
+    setNarrative({ personality: hero.personality, backstory: hero.backstory, speech_style: hero.speech_style,
+      combat_preference: hero.combat_preference, catchphrase: hero.catchphrase })
+    setRules(previous => ({ ...previous, spell_sources: hero.spell_sources }))
+    setActivePresetId(null)
+    setError('')
+  }
+
   const applyStarter = preset => {
     const character = preset.character
     const cls = options.classes.find(value => value === character.char_class || value === preset.class_zh)
@@ -345,18 +367,23 @@ export default function CharacterCreate() {
     finally { setSaving(false) }
   }
 
+  const generatePartyFor = async id => {
+    const result = await charactersApi.generateParty({
+      module_id: moduleId, player_character_id: id, party_size: partySize,
+    })
+    if (result.companions?.length !== partySize - 1) throw new Error('生成的队友数量与选择不符，请重试。')
+    setLocalCompanions(result.companions)
+    setCompanions(result.companions)
+    return result.companions
+  }
+
   const handleGenerateParty = async (charId) => {
     if (partySize === 1 || generatingPartyRef.current || !(charId || savedCharId)) return
     generatingPartyRef.current = true
     setGeneratingParty(true)
     setError('')
     try {
-      const result = await charactersApi.generateParty({
-        module_id: moduleId, player_character_id: charId || savedCharId, party_size: partySize,
-      })
-      if (result.companions?.length !== partySize - 1) throw new Error('生成的队友数量与选择不符，请重试。')
-      setLocalCompanions(result.companions)
-      setCompanions(result.companions)
+      await generatePartyFor(charId || savedCharId)
     } catch (e) { setError(`队伍生成失败: ${e.message}`) }
     finally { generatingPartyRef.current = false; setGeneratingParty(false) }
   }
@@ -370,20 +397,53 @@ export default function CharacterCreate() {
   }
   const partyReady = Boolean(savedCharId) && companions.length === partySize - 1
 
+  const openAdventure = async (id, party, name, profile) => {
+    const result = await gameApi.createSession({
+      module_id: moduleId, player_character_id: id, companion_ids: party.map(c => c.id),
+      save_name: `${name}的冒险`, dm_style: dmStyle, rules: profile,
+    })
+    setForgeTargetPath(`/adventure/${result.session_id}`)
+    setForgeOpen(true)
+  }
+
+  const startDraft = async draft => {
+    if (saving || quickProgress.current?.busy) return
+    const hero = draft.character_request
+    // Keep each successful step so a failed seat claim or party request can be retried.
+    if (quickProgress.current?.draft !== draft) quickProgress.current = { draft }
+    const progress = quickProgress.current
+    progress.busy = true
+    setSaving(true)
+    setError('')
+    try {
+      progress.character ??= await charactersApi.create(hero)
+      const char = progress.character
+      setPlayerCharacter(char)
+      if (isMultiplayerCreate) {
+        await roomsApi.claimChar(roomSessionId, char.id)
+        navigate(`/room/${roomSessionId}`)
+        return
+      }
+      if (progress.party?.length !== partySize - 1) {
+        progress.party = partySize === 1 ? [] : await generatePartyFor(char.id)
+      }
+      setCompanions(progress.party)
+      await openAdventure(char.id, progress.party, hero.name, { ...rules, spell_sources: hero.spell_sources })
+      applyDraft(draft)
+      setSavedCharId(char.id)
+    } catch (err) {
+      setSaving(false)
+      throw err
+    } finally {
+      progress.busy = false
+    }
+  }
+
   const handleStartAdventure = async () => {
     if (!partyReady || generatingParty || saving) return
     setSaving(true)
     try {
-      const result = await gameApi.createSession({
-        module_id: moduleId, player_character_id: savedCharId,
-        companion_ids: companions.map(c => c.id),
-        save_name: `${form.name}的冒险`,
-        dm_style: dmStyle,
-        rules,
-      })
-      // 先触发"传奇诞生"仪式（4.2s），结束后 navigate
-      setForgeTargetPath(`/adventure/${result.session_id}`)
-      setForgeOpen(true)
+      await openAdventure(savedCharId, companions, form.name, rules)
     } catch (e) {
       setError(e.message)
       setSaving(false)
@@ -597,6 +657,13 @@ export default function CharacterCreate() {
           <p className="create-error-text">! {error}</p>
         </div>
       )}
+
+      {step === 1 && !savedCharId && <SoulMirrorQuickBuilder
+        key={JSON.stringify([moduleId, roomSessionId, veteranId])}
+        moduleId={moduleId} roomSessionId={roomSessionId} veteranId={veteran?.id}
+        autoOpen={searchParams.get('mode') === 'quick'} preferredName={form.name} gender={form.gender}
+        partySize={partySize} onPartySizeChange={handlePartySizeChange} saving={saving || appearanceBusy}
+        onApply={applyDraft} onStart={startDraft} />}
 
       {step === 1 && form.level === 1 && (
         <aside className="create-starter">

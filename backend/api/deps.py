@@ -282,6 +282,8 @@ def can_user_see_log(log: GameLog, user_id: Optional[str]) -> bool:
 
 def can_user_see_log_visibility(visibility: dict | None, user_id: Optional[str]) -> bool:
     visibility = visibility or {}
+    if visibility.get('scope') == 'dm':
+        return False
     visible_to = visibility.get('visible_to_user_ids') or []
     if visibility.get('scope') == 'private' or visible_to:
         return bool(user_id and user_id in visible_to)

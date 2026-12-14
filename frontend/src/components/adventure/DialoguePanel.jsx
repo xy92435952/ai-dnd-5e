@@ -41,6 +41,7 @@ export default function DialoguePanel({
   activeSpeakerKey = '',
   onFocusSpeaker = null,
   onShareWhisper = null,
+  onFeedback = null,
 }) {
   // Preserve chronological entries, while keeping the current scene beside its decisions.
   const latestNarration = logs.findLastIndex(entry => entry.role === 'dm')
@@ -82,6 +83,7 @@ export default function DialoguePanel({
           activeSpeakerKey={activeSpeakerKey}
           onFocusSpeaker={onFocusSpeaker}
           onShareWhisper={onShareWhisper}
+          onFeedback={onFeedback}
         />
       )}
       {earlierLogs.length > 0 && <details className="adventure-narrative-history">
@@ -94,6 +96,7 @@ export default function DialoguePanel({
             activeSpeakerKey={activeSpeakerKey}
             onFocusSpeaker={onFocusSpeaker}
             onShareWhisper={onShareWhisper}
+            onFeedback={onFeedback}
           />
         </div>
       </details>}

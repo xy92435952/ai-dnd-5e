@@ -176,6 +176,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/characters/quick-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Draft Character */
+        post: operations["draft_character_characters_quick_draft_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/characters/shop/inventory": {
         parameters: {
             query?: never;
@@ -778,6 +795,40 @@ export interface paths {
         put?: never;
         /** Set Weapon Grip */
         post: operations["set_weapon_grip_characters__character_id__weapon_grip_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/feedback/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Feedback */
+        post: operations["submit_feedback_feedback_reports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/feedback/reports/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Feedback */
+        get: operations["my_feedback_feedback_reports_mine_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5910,6 +5961,63 @@ export interface components {
              */
             scope: "party" | "characters" | "dm";
         };
+        /** FeedbackClientContext */
+        FeedbackClientContext: {
+            /** Active Actor Id */
+            active_actor_id?: string | null;
+            /** Renderer Mode */
+            renderer_mode?: ("2d" | "2.5d") | null;
+            /** Route */
+            route?: string | null;
+            /** Surface */
+            surface?: ("adventure" | "combat" | "create") | null;
+            /** Viewport Height */
+            viewport_height?: number | null;
+            /** Viewport Width */
+            viewport_width?: number | null;
+        };
+        /** FeedbackReportReceipt */
+        FeedbackReportReceipt: {
+            /** Captured Log Count */
+            captured_log_count: number;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "dm_ruling" | "rules_bug" | "ui_ux" | "pacing" | "praise";
+            /** Combat Revision */
+            combat_revision: number | null;
+            /** Comment */
+            comment: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Session Id */
+            session_id: string | null;
+            /** Session Revision */
+            session_revision: number | null;
+            /** Target Log Id */
+            target_log_id: string | null;
+        };
+        /** FeedbackReportRequest */
+        FeedbackReportRequest: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "dm_ruling" | "rules_bug" | "ui_ux" | "pacing" | "praise";
+            client_context?: components["schemas"]["FeedbackClientContext"];
+            /** Comment */
+            comment: string;
+            /** Session Id */
+            session_id?: string | null;
+            /** Target Log Id */
+            target_log_id?: string | null;
+        };
         /** FocusGroupRequest */
         FocusGroupRequest: {
             /**
@@ -7408,6 +7516,18 @@ export interface components {
             /** Request Id */
             request_id?: string | null;
         };
+        /** PassiveHighlight */
+        PassiveHighlight: {
+            /** Passive Score */
+            passive_score: number;
+            /**
+             * Skill
+             * @enum {string}
+             */
+            skill: "insight" | "perception" | "investigation" | "arcana" | "religion" | "history" | "nature" | "survival" | "medicine";
+            /** Skill Label */
+            skill_label: string;
+        };
         /** PassiveWhisperResult */
         PassiveWhisperResult: {
             /** Character Id */
@@ -7790,6 +7910,59 @@ export interface components {
             prepared_spells: string[];
         } & {
             [key: string]: unknown;
+        };
+        /** QuickCharacterDraftRequest */
+        QuickCharacterDraftRequest: {
+            /**
+             * Concept Prompt
+             * @default
+             */
+            concept_prompt: string;
+            /** Gender */
+            gender?: ("unspecified" | "male" | "female" | "custom") | null;
+            /** Inherit From Character Id */
+            inherit_from_character_id?: string | null;
+            /** Module Id */
+            module_id: string;
+            /** Preferred Name */
+            preferred_name?: string | null;
+            /** Room Session Id */
+            room_session_id?: string | null;
+            /** Seed */
+            seed?: number | null;
+            soul_answers?: components["schemas"]["SoulQuizAnswers"];
+        };
+        /** QuickCharacterDraftResponse */
+        QuickCharacterDraftResponse: {
+            character_request: components["schemas"]["CreateCharacterRequest"];
+            preview: components["schemas"]["QuickCharacterPreview"];
+        };
+        /** QuickCharacterPreview */
+        QuickCharacterPreview: {
+            /** Ac */
+            ac: number;
+            /** Archetype Title */
+            archetype_title: string;
+            /** Final Scores */
+            final_scores: {
+                [key: string]: number;
+            };
+            /** Hp Max */
+            hp_max: number;
+            /** Passive Highlights */
+            passive_highlights: components["schemas"]["PassiveHighlight"][];
+            /** Proficient Skills */
+            proficient_skills: string[];
+            /** Spell Summary */
+            spell_summary: string;
+            /** Standard Assignment */
+            standard_assignment: {
+                [key: string]: number;
+            };
+            /** Starting Loadout Summary */
+            starting_loadout_summary: string;
+            /** Summary */
+            summary: string;
         };
         /** RacialCantripLearningCommand */
         RacialCantripLearningCommand: {
@@ -8719,6 +8892,27 @@ export interface components {
              * @default false
              */
             target_is_undead: boolean;
+        };
+        /** SoulQuizAnswers */
+        SoulQuizAnswers: {
+            /**
+             * Inner Voice
+             * @default insight_perception
+             * @enum {string}
+             */
+            inner_voice: "insight_perception" | "investigation_arcana" | "history_religion" | "survival_medicine";
+            /**
+             * Instinct
+             * @default frontline_shield
+             * @enum {string}
+             */
+            instinct: "frontline_shield" | "shadow_precision" | "arcane_weaver" | "divine_or_silver_tongue";
+            /**
+             * Past Mark
+             * @default veteran_watcher
+             * @enum {string}
+             */
+            past_mark: "fallen_noble" | "exiled_scholar" | "street_survivor" | "veteran_watcher";
         };
         /** SourceFrame */
         SourceFrame: {
@@ -9940,6 +10134,39 @@ export interface operations {
             };
         };
     };
+    draft_character_characters_quick_draft_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuickCharacterDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuickCharacterDraftResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_shop_inventory_characters_shop_inventory_get: {
         parameters: {
             query?: {
@@ -11121,6 +11348,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_feedback_feedback_reports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackReportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackReportReceipt"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_feedback_feedback_reports_mine_get: {
+        parameters: {
+            query?: {
+                session_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackReportReceipt"][];
                 };
             };
             /** @description Validation Error */

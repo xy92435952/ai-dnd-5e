@@ -44,7 +44,7 @@
 .home-module-setting { font-style: normal; font-family: var(--font-body); font-size: 13px; line-height: 1.8; margin-top: 8px; color: var(--parchment-dark); -webkit-line-clamp: 2; }
 .home-module-meta { padding: 0 20px; margin-top: 16px; gap: 7px; }
 .home-module-tag, .home-status-badge { font-size: 11px; }
-.home-card-actions { margin: 18px 20px 0; gap: 8px; }
+.home-card-actions { margin: 18px 20px 0; gap: 8px; flex-wrap: wrap; }
 .home-card-actions > .btn-gold { padding: 10px 16px; font-size: 13px; }
 .home-card-actions > .btn-gold span { padding-left: 10px; }
 .home-card-actions > .btn-ghost { font-size: 12px; padding: 8px 12px; }

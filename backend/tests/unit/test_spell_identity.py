@@ -33,7 +33,10 @@ def test_returned_metadata_and_supplied_annotations_cannot_mutate_source_identit
 def test_metadata_does_not_install_missing_spells_change_rules_or_mutate_registry():
     before = deepcopy(SPELL_REGISTRY)
     catalog = spell_service.get_all()
-    assert len(catalog) == len(before) == 108
+    assert len(catalog) == len(before) == 109
+    animal_speech = next(row for row in catalog if row['name_en'] == 'Speak with Animals')
+    assert 'Ranger' in animal_speech['classes'] and animal_speech['level'] == 1
+    assert animal_speech['support']['combat_mode'] == 'unavailable'
     assert {row['name'] for row in catalog} == set(before)
     assert sum(row['identity'] is not None for row in catalog) == 62
     assert next(row['identity']['spell_id'] for row in catalog if row['name_en'] == 'Cure Wounds') == '5e_2014:spell:cure-wounds'

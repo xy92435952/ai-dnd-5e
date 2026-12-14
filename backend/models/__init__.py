@@ -1,4 +1,5 @@
 from .module import Module
+from .playtest_feedback import PlaytestFeedback
 from .character import Character
 from .session import Session, CombatState, GameLog
 from .session_member import SessionMember
@@ -9,6 +10,7 @@ from .portrait_generation import PortraitGeneration
 
 __all__ = [
     "Module",
+    "PlaytestFeedback",
     "Character",
     "Session",
     "CombatState",

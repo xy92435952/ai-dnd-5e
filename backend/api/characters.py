@@ -17,6 +17,8 @@ from services.gameplay_lock import gameplay_session_lock
 from services.combat_death_save_service import turn_token
 from services.progression_service import character_advancement
 from schemas.chronicle import VeteranSummary, legacy_entries
+from schemas.quick_character import QuickCharacterDraftRequest, QuickCharacterDraftResponse
+from services.quick_character_builder_service import quick_draft
 from schemas.character_requests import (
     CreateCharacterRequest,
     EldritchInvocationLearningCommand,
@@ -65,6 +67,12 @@ async def learn_character_pact_tome(character_id: str, req: PactTomeLearningComm
 async def get_character_options():
     """获取角色创建所有可选项，含种族加值/职业技能选择等元数据"""
     return build_character_options(spell_service)
+
+
+@router.post('/quick-draft', response_model=QuickCharacterDraftResponse)
+async def draft_character(req: QuickCharacterDraftRequest, db: AsyncSession = Depends(get_db),
+                          user_id: str = Depends(get_user_id)):
+    return await quick_draft(db, req, user_id)
 
 
 @router.post("/create", response_model=CharacterDetail)

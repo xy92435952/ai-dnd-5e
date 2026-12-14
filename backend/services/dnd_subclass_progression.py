@@ -40,6 +40,14 @@ SUBCLASS_OPTIONS: dict[str, list[str]] = {
 }
 
 
+# Artificer specializations can be recorded at creation without claiming
+# mechanical coverage or adding mandatory choices to existing level-up flows.
+CREATION_SUBCLASS_OPTIONS = {
+    **SUBCLASS_OPTIONS,
+    "Artificer": ["Battle Smith", "Alchemist", "Armorer", "Artillerist"],
+}
+
+
 def subclass_unlock_level(cls_key: str) -> int:
     key = (cls_key or "").strip()
     canonical_key = key[:1].upper() + key[1:].lower()

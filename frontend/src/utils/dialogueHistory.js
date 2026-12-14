@@ -66,7 +66,7 @@ export function logsToHistoryEntries(logs = [], player) {
     const role = l.role || ''
     const logType = l.log_type || ''
     const content = presentAdventureLog(l.content, role).trim()
-    const dicePayload = hasDiceResult(l)
+    const dicePayload = role !== 'whisper' && hasDiceResult(l)
     if (!content && !dicePayload) continue
 
     if (role === 'dice' || logType === 'dice') {

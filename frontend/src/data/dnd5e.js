@@ -120,7 +120,11 @@ export const CLASS_INFO = {
     zh: '奇械师', hit_die: 'd8', primary_ability: '智力',
     armor: '轻甲、中甲、盾牌', weapons: '简单武器',
     description: '奇械师用熟练的工具施法，并在长休后从职业法术表更换准备法术。',
-    subclass_unlock: 3, subclass_label: '奇械师专精', subclasses: [],
+    subclass_unlock: 3, subclass_label: '奇械师专精',
+    subclasses: [
+      { name: 'Battle Smith', zh: '战地铁匠' }, { name: 'Alchemist', zh: '炼金师' },
+      { name: 'Armorer', zh: '装甲师' }, { name: 'Artillerist', zh: '魔炮师' },
+    ],
     features: [
       { level: 1, name: '工具施法', desc: '使用智力施法。施放职业法术时须手持熟练的盗贼工具或工匠工具。' },
     ],

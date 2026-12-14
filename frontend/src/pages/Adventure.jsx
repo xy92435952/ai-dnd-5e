@@ -32,6 +32,7 @@ import { gameApi } from '../api/client'
 import { useGameStore } from '../store/gameStore'
 import { useWebSocket } from '../hooks/useWebSocket'
 import DiceRollerOverlay from '../components/DiceRollerOverlay'
+import PlaytestFeedbackModal from '../components/PlaytestFeedbackModal'
 import DialogueHistoryView from '../components/DialogueHistoryView'
 import { useUser } from '../hooks/useUser'
 import { useSkillCheck } from '../hooks/useSkillCheck'
@@ -115,6 +116,7 @@ export default function Adventure() {
   const [lootOpen, setLootOpen] = useState(false)
   const [mapOpen, setMapOpen] = useState(false)
   const [journalFocus, setJournalFocus] = useState('')
+  const [feedbackTarget, setFeedbackTarget] = useState(null)
   const [chronicleOpen, setChronicleOpen] = useState(false)
   const [encounterSelectingId, setEncounterSelectingId] = useState('')
   const [selectedActorId, setSelectedActorId] = useState(null)
@@ -524,10 +526,14 @@ export default function Adventure() {
   )
 
   // 对话史册视图（全屏覆盖）
+  const report = feedbackTarget && <PlaytestFeedbackModal sessionId={sessionId} surface="adventure"
+    target={feedbackTarget} activeActorId={actingCharacter?.id} revision={session.session_revision}
+    onClose={() => setFeedbackTarget(null)} />
   if (showHistory) {
     return (
       <div className="adventure-history-shell">
-        <DialogueHistoryView
+        {report}
+        <DialogueHistoryView onFeedback={setFeedbackTarget}
           session={session}
           player={player}
           onBack={() => setShowHistory(false)}
@@ -538,6 +544,7 @@ export default function Adventure() {
 
   return (
     <main className="adventure-page" aria-label="冒险主界面">
+      {report}
       <DiceRollerOverlay />
       {prepareOpen && player && <PrepareSpellsModal player={player} onSave={handlePrepareSpells} onRecovered={async result => { await loadSession(); if (!result?.pending_activity) setPrepareOpen(false) }} onClose={() => setPrepareOpen(false)} />}
       {checkpointOpen && (
@@ -630,6 +637,7 @@ export default function Adventure() {
       />
 
       <AdventureTopBar
+        onFeedback={() => setFeedbackTarget({})}
         session={session}
         player={player}
         isLoading={isLoading}
@@ -798,6 +806,7 @@ export default function Adventure() {
             companions={partyCharacters}
             activeSpeakerKey={stageFocus.activeKey}
             onFocusSpeaker={setStageFocusKey}
+            onFeedback={setFeedbackTarget}
             onShareWhisper={isMultiplayerSession ? shareWhisper : null}
             rules={session?.game_state?.gameplay?.rules}
             dialogueMode={dialogueMode}

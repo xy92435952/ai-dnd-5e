@@ -3,6 +3,7 @@ import { buildCombatTurnCoach } from '../../utils/combatTurnCoach'
 import { buildCombatActionCoach } from '../../utils/combatActionCoach'
 
 export default function TurnBanner({
+  onFeedback,
   roundNumber,
   currentTurnName,
   currentTurnEntry,
@@ -76,6 +77,7 @@ export default function TurnBanner({
           </span>
         )}
         <span className="turn-banner-spacer" />
+        {onFeedback && <button type="button" className="btn-ghost report-trigger" onClick={onFeedback}>⚑ 反馈</button>}
         <AudioControls />
         <button
           className={`turn-threat-toggle ${showThreat ? 'active' : ''}`}

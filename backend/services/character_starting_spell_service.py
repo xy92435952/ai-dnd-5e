@@ -33,6 +33,19 @@ class CharacterStartingSpellError(Exception):
         return self.detail
 
 
+def starting_spell_counts(cls_key, subclass, level):
+    third_caster = is_third_caster(cls_key, subclass, level)
+    expected_cantrips = third_caster_cantrips(cls_key, level) if third_caster else get_cantrips_count(cls_key, level)
+    expected_spells = third_caster_known(level) if third_caster else STARTING_SPELLS_COUNT.get(cls_key, 0)
+    if cls_key in ('Warlock', 'Ranger'):
+        from services.character_leveling_service import SPELLS_KNOWN, _progression_count
+        expected_spells = _progression_count(SPELLS_KNOWN[cls_key], level)
+    if cls_key == 'Bard':
+        from services.magical_secrets_learning_service import ordinary_capacity
+        expected_spells = ordinary_capacity(level)['known_spells']
+    return expected_cantrips, expected_spells
+
+
 def validate_starting_spell_choices(
     *,
     spell_service,
@@ -77,14 +90,7 @@ def validate_starting_spell_choices(
     if cls_key == 'Ranger' and set(requested_spells) & ranger_bonus_choices(cls_key, subclass, level, SpellReferenceIndex()):
         raise CharacterStartingSpellError(400, '该法术由游侠子职业额外授予，请选择其他职业法术。')
 
-    expected_cantrips = third_caster_cantrips(cls_key, level) if third_caster else get_cantrips_count(cls_key, level)
-    expected_spells = third_caster_known(level) if third_caster else STARTING_SPELLS_COUNT.get(cls_key, 0)
-    if cls_key in ('Warlock', 'Ranger'):
-        from services.character_leveling_service import SPELLS_KNOWN, _progression_count
-        expected_spells = _progression_count(SPELLS_KNOWN[cls_key], level)
-    if cls_key == 'Bard':
-        from services.magical_secrets_learning_service import ordinary_capacity
-        expected_spells = ordinary_capacity(level)['known_spells']
+    expected_cantrips, expected_spells = starting_spell_counts(cls_key, subclass, level)
     if len(requested_cantrips) != expected_cantrips:
         raise CharacterStartingSpellError(
             400,

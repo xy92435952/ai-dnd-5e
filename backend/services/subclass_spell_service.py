@@ -180,6 +180,8 @@ def resolve_spell_by_name_or_alias(spell_service, spell_name: str) -> dict | Non
 
 
 def resolved_spell_details_for_names(spell_service, spell_names: list[str]) -> list[dict]:
+    if not spell_names:
+        return []
     details = []
     seen = set()
     registry = spell_registry_by_name_or_alias(spell_service)
@@ -255,16 +257,16 @@ def available_spells_with_subclass_bonus(
     if domain and _normalize_class(char_class) != 'Cleric':
         return spells
     seen = {spell.get("name") for spell in spells if spell.get("name")}
-    for bonus_spell in resolved_subclass_bonus_spell_details(
-        spell_service,
-        subclass,
-        level=level,
-    ):
-        if bonus_spell["name"] in seen:
+    names = raw_subclass_bonus_spell_names(subclass, level=level)
+    if not names:
+        return spells
+    registry = spell_registry_by_name_or_alias(spell_service)
+    for name in names:
+        spell = registry.get(name)
+        if not spell or not spell.get('name') or spell['name'] in seen:
             continue
-        spell = resolve_spell_by_name_or_alias(spell_service, bonus_spell["name"])
-        if domain and spell and spell.get('rules_version', '5e_2014') != '5e_2014':
+        if domain and spell.get('rules_version', '5e_2014') != '5e_2014':
             continue
-        spells.append(spell or bonus_spell)
-        seen.add(bonus_spell["name"])
+        spells.append(spell)
+        seen.add(spell['name'])
     return spells

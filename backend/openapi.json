@@ -8357,6 +8357,241 @@
         "title": "FactVisibility",
         "type": "object"
       },
+      "FeedbackClientContext": {
+        "additionalProperties": false,
+        "properties": {
+          "active_actor_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Actor Id"
+          },
+          "renderer_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "2d",
+                  "2.5d"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renderer Mode"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "pattern": "^/[^?#\\s]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route"
+          },
+          "surface": {
+            "anyOf": [
+              {
+                "enum": [
+                  "adventure",
+                  "combat",
+                  "create"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Surface"
+          },
+          "viewport_height": {
+            "anyOf": [
+              {
+                "maximum": 65535.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Viewport Height"
+          },
+          "viewport_width": {
+            "anyOf": [
+              {
+                "maximum": 65535.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Viewport Width"
+          }
+        },
+        "title": "FeedbackClientContext",
+        "type": "object"
+      },
+      "FeedbackReportReceipt": {
+        "properties": {
+          "captured_log_count": {
+            "title": "Captured Log Count",
+            "type": "integer"
+          },
+          "category": {
+            "enum": [
+              "dm_ruling",
+              "rules_bug",
+              "ui_ux",
+              "pacing",
+              "praise"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "combat_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Revision"
+          },
+          "comment": {
+            "title": "Comment",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "session_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Revision"
+          },
+          "target_log_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Log Id"
+          }
+        },
+        "required": [
+          "id",
+          "session_id",
+          "category",
+          "comment",
+          "target_log_id",
+          "session_revision",
+          "combat_revision",
+          "captured_log_count",
+          "created_at"
+        ],
+        "title": "FeedbackReportReceipt",
+        "type": "object"
+      },
+      "FeedbackReportRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "enum": [
+              "dm_ruling",
+              "rules_bug",
+              "ui_ux",
+              "pacing",
+              "praise"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "client_context": {
+            "$ref": "#/components/schemas/FeedbackClientContext"
+          },
+          "comment": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Comment",
+            "type": "string"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "target_log_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Log Id"
+          }
+        },
+        "required": [
+          "category",
+          "comment"
+        ],
+        "title": "FeedbackReportRequest",
+        "type": "object"
+      },
       "FocusGroupRequest": {
         "properties": {
           "group_id": {
@@ -12884,6 +13119,40 @@
         "title": "PactTomeReplacementRequest",
         "type": "object"
       },
+      "PassiveHighlight": {
+        "properties": {
+          "passive_score": {
+            "title": "Passive Score",
+            "type": "integer"
+          },
+          "skill": {
+            "enum": [
+              "insight",
+              "perception",
+              "investigation",
+              "arcana",
+              "religion",
+              "history",
+              "nature",
+              "survival",
+              "medicine"
+            ],
+            "title": "Skill",
+            "type": "string"
+          },
+          "skill_label": {
+            "title": "Skill Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "skill",
+          "skill_label",
+          "passive_score"
+        ],
+        "title": "PassiveHighlight",
+        "type": "object"
+      },
       "PassiveWhisperResult": {
         "properties": {
           "character_id": {
@@ -13815,6 +14084,181 @@
           "max_prepared"
         ],
         "title": "PreparedSpellsResult",
+        "type": "object"
+      },
+      "QuickCharacterDraftRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "concept_prompt": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Concept Prompt",
+            "type": "string"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "enum": [
+                  "unspecified",
+                  "male",
+                  "female",
+                  "custom"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gender"
+          },
+          "inherit_from_character_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inherit From Character Id"
+          },
+          "module_id": {
+            "minLength": 1,
+            "title": "Module Id",
+            "type": "string"
+          },
+          "preferred_name": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Name"
+          },
+          "room_session_id": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Session Id"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "soul_answers": {
+            "$ref": "#/components/schemas/SoulQuizAnswers"
+          }
+        },
+        "required": [
+          "module_id"
+        ],
+        "title": "QuickCharacterDraftRequest",
+        "type": "object"
+      },
+      "QuickCharacterDraftResponse": {
+        "properties": {
+          "character_request": {
+            "$ref": "#/components/schemas/CreateCharacterRequest"
+          },
+          "preview": {
+            "$ref": "#/components/schemas/QuickCharacterPreview"
+          }
+        },
+        "required": [
+          "character_request",
+          "preview"
+        ],
+        "title": "QuickCharacterDraftResponse",
+        "type": "object"
+      },
+      "QuickCharacterPreview": {
+        "properties": {
+          "ac": {
+            "title": "Ac",
+            "type": "integer"
+          },
+          "archetype_title": {
+            "title": "Archetype Title",
+            "type": "string"
+          },
+          "final_scores": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Final Scores",
+            "type": "object"
+          },
+          "hp_max": {
+            "title": "Hp Max",
+            "type": "integer"
+          },
+          "passive_highlights": {
+            "items": {
+              "$ref": "#/components/schemas/PassiveHighlight"
+            },
+            "title": "Passive Highlights",
+            "type": "array"
+          },
+          "proficient_skills": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Proficient Skills",
+            "type": "array"
+          },
+          "spell_summary": {
+            "title": "Spell Summary",
+            "type": "string"
+          },
+          "standard_assignment": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Standard Assignment",
+            "type": "object"
+          },
+          "starting_loadout_summary": {
+            "title": "Starting Loadout Summary",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "archetype_title",
+          "summary",
+          "final_scores",
+          "hp_max",
+          "ac",
+          "proficient_skills",
+          "passive_highlights",
+          "starting_loadout_summary",
+          "spell_summary",
+          "standard_assignment"
+        ],
+        "title": "QuickCharacterPreview",
         "type": "object"
       },
       "RacialCantripLearningCommand": {
@@ -16519,6 +16963,46 @@
           "pending_smite_id"
         ],
         "title": "SmiteRequest",
+        "type": "object"
+      },
+      "SoulQuizAnswers": {
+        "additionalProperties": false,
+        "properties": {
+          "inner_voice": {
+            "default": "insight_perception",
+            "enum": [
+              "insight_perception",
+              "investigation_arcana",
+              "history_religion",
+              "survival_medicine"
+            ],
+            "title": "Inner Voice",
+            "type": "string"
+          },
+          "instinct": {
+            "default": "frontline_shield",
+            "enum": [
+              "frontline_shield",
+              "shadow_precision",
+              "arcane_weaver",
+              "divine_or_silver_tongue"
+            ],
+            "title": "Instinct",
+            "type": "string"
+          },
+          "past_mark": {
+            "default": "veteran_watcher",
+            "enum": [
+              "fallen_noble",
+              "exiled_scholar",
+              "street_survivor",
+              "veteran_watcher"
+            ],
+            "title": "Past Mark",
+            "type": "string"
+          }
+        },
+        "title": "SoulQuizAnswers",
         "type": "object"
       },
       "SourceFrame": {
@@ -19652,6 +20136,47 @@
         ]
       }
     },
+    "/characters/quick-draft": {
+      "post": {
+        "operationId": "draft_character_characters_quick_draft_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuickCharacterDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickCharacterDraftResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Draft Character",
+        "tags": [
+          "characters"
+        ]
+      }
+    },
     "/characters/shop/inventory": {
       "get": {
         "description": "Return all available items for purchase (weapons, armor, gear).",
@@ -21368,6 +21893,114 @@
         "summary": "Set Weapon Grip",
         "tags": [
           "characters"
+        ]
+      }
+    },
+    "/feedback/reports": {
+      "post": {
+        "operationId": "submit_feedback_feedback_reports_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackReportReceipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Feedback",
+        "tags": [
+          "feedback"
+        ]
+      }
+    },
+    "/feedback/reports/mine": {
+      "get": {
+        "operationId": "my_feedback_feedback_reports_mine_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "session_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FeedbackReportReceipt"
+                  },
+                  "title": "Response My Feedback Feedback Reports Mine Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "My Feedback",
+        "tags": [
+          "feedback"
         ]
       }
     },

@@ -111,7 +111,13 @@ function portraitRequest(promise) {
 }
 
 // ── 角色 ──────────────────────────────────────────────────
+export const feedbackApi = {
+  submit: data => api.post('/feedback/reports', data),
+  mine: (sessionId, signal) => api.get('/feedback/reports/mine', { params: { session_id: sessionId, limit: 20 }, signal }),
+}
+
 export const charactersApi = {
+  quickDraft: (data, signal) => api.post('/characters/quick-draft', data, { signal }),
   veterans: signal => api.get('/characters/veterans', { signal }),
   updateAppearance: (id, data) => api.patch(`/characters/${id}/appearance`, data),
   portraitBlob: (id, signal) => api.get(`/characters/portraits/${id}`, { responseType: 'blob', signal }),

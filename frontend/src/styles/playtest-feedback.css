@@ -1,0 +1,57 @@
+.playtest-report {
+  margin: auto;
+  box-sizing: border-box;
+  width: min(540px, calc(100vw - 28px));
+  max-height: calc(100dvh - 36px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  padding: 22px;
+  border: 1px solid #97723d;
+  border-radius: 14px;
+  color: #efe3c8;
+  background: radial-gradient(ellipse at top, #33281c, transparent 55%), #13151c;
+  box-shadow: inset 0 0 0 4px #17151a, inset 0 0 0 5px #bd96514a, 0 20px 64px #000b;
+}
+.playtest-report::backdrop { background: #05080ed9; }
+.playtest-report header, .playtest-report footer { display: flex; justify-content: space-between; align-items: center; }
+.playtest-report h2 { margin: 0; font-size: 22px; color: #f4d58c; }
+.playtest-report p, .playtest-report blockquote { margin: 12px 0; line-height: 1.65; color: #d1c1a6; white-space: pre-wrap; }
+.playtest-report blockquote { padding-left: 12px; border-left: 2px solid #a88751; font-style: italic; }
+.playtest-report fieldset { min-width: 0; padding: 0; border: 0; margin: 16px 0 8px; }
+.playtest-report legend { margin-bottom: 10px; }
+.playtest-report button:not(.btn-fantasy), .combat-page-shell button.report-trigger, .adventure-page button.report-trigger {
+  border: 1px solid #b390565e; color: #f3cf85; border-radius: 9px; background: #19181ae6; cursor: pointer;
+}
+.playtest-report button:not(.btn-fantasy) { padding: 8px 10px; margin: 0 5px 6px 0; font: inherit; }
+.playtest-report button[aria-pressed=true]:not(.btn-fantasy) { border-color: #e7bd62; background: #533719; }
+.playtest-report label { display: block; margin-top: 10px; }
+.playtest-report textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; padding: 12px; resize: vertical; font: inherit; color: #fff1d8; border: 1px solid #896b42; border-radius: 6px; background: #090b12; }
+.playtest-report details, .playtest-report article { margin-top: 14px; border-top: 1px solid #b68c4a44; padding-top: 12px; }
+.playtest-report summary { color: #ddb974; cursor: pointer; }
+.playtest-report [role=alert] { color: #ffac95; }
+.log-feedback-flag { float: right; padding: 2px 7px; border: 0; background: transparent; font-size: 16px; color: #bd9d65; cursor: pointer; }
+.log-feedback-flag:hover, .log-feedback-flag:focus-visible { color: #ffdf98; background: #82633436; border-radius: 6px; }
+.combat-v2-shell .turn-banner .report-trigger { white-space: nowrap; padding: 5px 8px; }
+@media (min-width: 1024px) {
+  .combat-v2-shell .turn-banner .report-trigger { display: none; }
+}
+@media (max-width: 800px) {
+  .adventure-page .adventure-topbar .adventure-topbar-actions.right { min-width: 0; overflow-x: auto; gap: 4px; }
+  .adventure-page .adventure-topbar .adventure-topbar-actions.right > button {
+    flex: none; min-width: 0; padding-inline: 4px; white-space: nowrap; letter-spacing: normal; font-size: 12px;
+  }
+  .adventure-page .adventure-topbar-actions.right .audio-launcher { gap: 3px; }
+}
+@media (max-width: 460px) {
+  .adventure-page .adventure-topbar .adventure-topbar-actions.right { gap: 3px; }
+  .adventure-page .adventure-topbar .adventure-topbar-actions.right > button { padding-inline: 3px; }
+  .adventure-page .adventure-topbar-actions.right .audio-launcher > span:first-child { display: none; }
+}
+@media (max-width: 600px) {
+  .combat-v2-shell.combat-page-shell .turn-banner .turn-banner-main { display: grid; grid-template-columns: auto auto minmax(0,1fr) auto auto; }
+  .combat-v2-shell .turn-banner .report-trigger { grid-area: 2 / 3; justify-self: end; }
+  .combat-v2-shell.combat-page-shell .turn-banner .audio-launcher { grid-column: 4; }
+  .combat-v2-shell.combat-page-shell .turn-banner .turn-threat-toggle { grid-column: 5; }
+  .combat-v2-shell.combat-page-shell .turn-banner .active-name { grid-column: 3 / 6; }
+}

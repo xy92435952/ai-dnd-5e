@@ -8,6 +8,7 @@ export default function DialogueLogList({
   activeSpeakerKey = '',
   onFocusSpeaker = null,
   onShareWhisper = null,
+  onFeedback = null,
 }) {
   return (
     <div
@@ -26,6 +27,7 @@ export default function DialogueLogList({
             activeSpeakerKey={activeSpeakerKey}
             onFocusSpeaker={onFocusSpeaker}
             onShareWhisper={onShareWhisper}
+            onFeedback={onFeedback}
           />
         ))}
       </div>

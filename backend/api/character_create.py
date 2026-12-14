@@ -43,32 +43,32 @@ from services.subclass_spell_service import (
 )
 
 
-async def create_player_character(
-    *,
-    db: AsyncSession,
-    req: CreateCharacterRequest,
-    user_id: str | None = None,
-) -> dict:
-    spell_sources = source_policy(req.spell_sources)
-    result = await db.execute(select(Module).where(Module.id == req.module_id))
+async def creation_context(db, user_id, module_id, room_session_id, requested_sources=None):
+    spell_sources = source_policy(requested_sources)
+    result = await db.execute(select(Module).where(Module.id == module_id))
     module = result.scalar_one_or_none()
     if not module:
         raise HTTPException(404, "模组不存在")
-    if req.room_session_id:
+    if room_session_id:
         from services.room_character_setup_service import require_room_module
 
         if user_id is None:
             raise HTTPException(401, "请先登录")
-        room_module = await require_room_module(db, req.room_session_id, user_id)
+        room_module = await require_room_module(db, room_session_id, user_id)
         if room_module.id != module.id:
             raise HTTPException(403, "模组不属于该房间")
-        spell_sources = effective_spell_sources(await db.get(Session, req.room_session_id))
-        if req.spell_sources is not None and req.spell_sources != spell_sources:
+        spell_sources = effective_spell_sources(await db.get(Session, room_session_id))
+        if requested_sources is not None and requested_sources != spell_sources:
             raise HTTPException(409, '角色必须使用房间的法术来源配置，请刷新建角信息。')
     elif user_id is not None:
         assert_module_access(module, user_id)
     if module.parse_status != "done":
         raise HTTPException(400, "模组尚未解析完成，请稍后再试")
+    return module, spell_sources
+
+
+async def build_player_character(*, db, req: CreateCharacterRequest, user_id, spell_sources) -> Character:
+    """Apply every creation rule to a transient character before persistence."""
     if not (1 <= req.level <= 20):
         raise HTTPException(400, "角色等级须在 1-20 之间")
 
@@ -133,7 +133,7 @@ async def create_player_character(
     try:
         feats = normalize_starting_feats(
             req.feats,
-            magic_initiate_spell_options=magic_initiate_spell_options(spell_service),
+            magic_initiate_spell_options=magic_initiate_spell_options(spell_service) if req.feats else None,
         )
     except CharacterFeatError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
@@ -284,11 +284,24 @@ async def create_player_character(
         apply_plan(character, initialize(character, req.magical_secrets, policy=spell_sources))
     elif req.magical_secrets is not None:
         raise HTTPException(400, '只有诗人可以选择魔法奥秘。')
-    db.add(character)
     if req.tome_cantrips is not None:
+        from uuid import uuid4
         from services.pact_tome_service import grant
-        await db.flush()
+        # The book needs its owner's identity even in a write-free preview.
+        character.id = str(uuid4())
         grant(character, req.tome_cantrips, policy=spell_sources)
+    return character
+
+
+async def create_player_character(
+    *,
+    db: AsyncSession,
+    req: CreateCharacterRequest,
+    user_id: str | None = None,
+) -> dict:
+    _, policy = await creation_context(db, user_id, req.module_id, req.room_session_id, req.spell_sources)
+    character = await build_player_character(db=db, req=req, user_id=user_id, spell_sources=policy)
+    db.add(character)
     await db.commit()
     await db.refresh(character)
     return serialize_character(character)

@@ -16,7 +16,8 @@ def test_every_catalog_entry_has_explicit_scope_and_does_not_mutate_registry():
         SpellCatalogEntry.model_validate(spell)
         assert spell['support']['summary'] and spell['support']['scope']
     assert spell_service.get('睡眠') == original
-    assert len(class_support_catalog()) == 12
+    assert len(class_support_catalog()) == 13
+    assert 'Artificer' in class_support_catalog()
     for support in class_support_catalog().values():
         RuleSupport.model_validate(support)
 

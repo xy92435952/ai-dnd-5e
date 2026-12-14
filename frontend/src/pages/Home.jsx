@@ -188,10 +188,10 @@ export default function Home() {
     }
   }
 
-  const handleSelectModule = (m) => {
+  const handleSelectModule = (m, quick = false) => {
     if (m.parse_status !== 'done') return
     setSelectedModule(m)
-    navigate(`/setup/${m.id}`)
+    navigate(`/setup/${m.id}${quick ? '?mode=quick' : ''}`)
   }
 
   const handleLogout = () => {
@@ -335,7 +335,7 @@ export default function Home() {
             </div> : <div className="home-module-grid">
               {modules.map((m, i) => <ModuleCard key={m.id} m={m} featured={i === 0}
                 onArt={e => { e.stopPropagation(); setArtModule(m) }}
-                onSelect={() => handleSelectModule(m)} onDelete={e => handleDeleteModule(m.id, e)} />)}
+                onSelect={() => handleSelectModule(m)} onQuick={() => handleSelectModule(m, true)} onDelete={e => handleDeleteModule(m.id, e)} />)}
             </div>}
           {/* 上传区 */}
           <div
@@ -449,7 +449,7 @@ export default function Home() {
 }
 
 /* ── 模组卡 ── */
-function ModuleCard({ m, featured, onSelect, onDelete, onArt }) {
+function ModuleCard({ m, featured, onSelect, onQuick, onDelete, onArt }) {
   const ready = m.parse_status === 'done'
   const cover = /矿|洞|地下|mine|cave/i.test(m.name) ? 'cave' : /港|灯|海|harbor|beacon/i.test(m.name) ? 'harbor' : 'camp'
   return (
@@ -479,6 +479,7 @@ function ModuleCard({ m, featured, onSelect, onDelete, onArt }) {
       {ready && (
         <div className="home-card-actions">
           <button className="btn-gold" type="button" onClick={onSelect} aria-label={`开始冒险：${m.name}`}>开始冒险 <span aria-hidden="true">→</span></button>
+          <button type="button" className="btn-ghost" onClick={onQuick} title="酒馆铜镜 · 一句话生成英雄">✦ 60 秒极速建卡</button>
           {onArt && <button className="btn-ghost" type="button" onClick={onArt}>美术资产</button>}
         </div>
       )}

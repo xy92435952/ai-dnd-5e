@@ -91,6 +91,22 @@ def test_character_art_upgrade_after_runtime_compat_patch(migration_db):
     assert migration_db.execute(sa.text("SELECT gender, appearance_revision FROM characters WHERE id='hero'")).one() == (None, 0)
 
 
+def test_feedback_upgrade_after_runtime_table_creation(migration_db):
+    config = migration_config(migration_db)
+    command.upgrade(config, '20261031_0010_level_up_receipts')
+    seed_legacy_save(migration_db)
+    migration_db.exec_driver_sql('ALTER TABLE characters ADD COLUMN chronicle_legacy JSON')
+    reports = Base.metadata.tables['playtest_feedbacks']
+    reports.create(migration_db)
+    migration_db.execute(reports.insert().values(
+        id='feedback', user_id='owner', category='praise', comment='great',
+        client_context={}, server_snapshot={}))
+    command.upgrade(config, 'head')
+    assert_current_schema(migration_db)
+    assert_legacy_save(migration_db)
+    assert migration_db.scalar(sa.select(reports.c.comment)) == 'great'
+
+
 def test_stamped_baseline_preserves_existing_data(migration_db):
     config = migration_config(migration_db)
     command.upgrade(config, BASELINE)

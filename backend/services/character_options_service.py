@@ -107,7 +107,10 @@ def build_character_options(spell_service) -> dict:
         "class_spell_details": class_spell_details,
         "starting_cantrips_count": starting_cantrips_count,
         "starting_spells_count": STARTING_SPELLS_COUNT,
-        "starting_spell_progression": {"Bard":{str(level):{'cantrips':get_cantrips_count('Bard',level),
+        "starting_spell_progression": {
+            **{cls: {str(level): {'cantrips': get_cantrips_count(cls, level), 'spells': STARTING_SPELLS_COUNT[cls]}
+                     for level in range(1, 21)} for cls in ('Cleric', 'Druid', 'Sorcerer', 'Wizard')},
+            "Bard":{str(level):{'cantrips':get_cantrips_count('Bard',level),
             'spells':ordinary_capacity(level)['known_spells']} for level in range(1,21)},
             "Artificer": {str(level): {'cantrips': get_cantrips_count('Artificer', level)}
                           for level in range(1, 21)},

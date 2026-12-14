@@ -14,6 +14,7 @@ import { useRevisionedSync } from '../hooks/useRevisionedSync'
 import DiceRollerOverlay from '../components/DiceRollerOverlay'
 import { useGameMusic } from '../audio/useGameMusic'
 import MultiplayerTurnBar from '../components/combat/MultiplayerTurnBar'
+import PlaytestFeedbackModal from '../components/PlaytestFeedbackModal'
 import TurnBanner from '../components/combat/TurnBanner'
 import InitiativeRibbon from '../components/combat/InitiativeRibbon'
 import ReadyAttackControl from '../components/combat/ReadyAttackControl'
@@ -45,6 +46,7 @@ import '../styles/combat-v2.css'
 
 export default function Combat() {
   const { sessionId } = useParams()
+  const [reportOpen, setReportOpen] = useState(false)
   const feedback = useCombatFeedback(sessionId)
   const navigate = useNavigate()
   const { showDice } = useGameStore()
@@ -440,9 +442,13 @@ export default function Combat() {
 
   return (
     <div className="combat-page-shell combat-v2-shell">
+      {reportOpen && <PlaytestFeedbackModal sessionId={sessionId} surface="combat"
+        activeActorId={currentTurnEntry?.character_id} revision={combat.combat_revision}
+        onClose={() => setReportOpen(false)} />}
       {aiRecoveryPanel}
       <DiceRollerOverlay />
       <div className="combat-v2-utility-cluster" role="group" aria-label="桌面浮岛快捷开关">
+        <button type="button" className="combat-v2-pill report-trigger" onClick={() => setReportOpen(true)}>⚑ 反馈</button>
         <button
           type="button"
           className={`combat-v2-pill${logFloatingOpen ? ' active' : ''}`}
@@ -567,6 +573,7 @@ export default function Combat() {
 
       <div className="combat-v2-top-island">
         <TurnBanner
+          onFeedback={() => setReportOpen(true)}
           roundNumber={combat?.round_number || 1}
           currentTurnName={currentTurnEntry?.name}
           currentTurnEntry={currentTurnEntry}

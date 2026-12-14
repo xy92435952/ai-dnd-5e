@@ -24,6 +24,15 @@ async def test_openapi_schema_served(client):
     # 几个关键路径必须存在
     assert "/health" in schema["paths"]
     assert "/game/sessions" in schema["paths"]
+    for route, body, result in (
+        ('/characters/quick-draft', 'QuickCharacterDraftRequest', 'QuickCharacterDraftResponse'),
+        ('/feedback/reports', 'FeedbackReportRequest', 'FeedbackReportReceipt'),
+    ):
+        post = schema['paths'][route]['post']
+        assert post['requestBody']['content']['application/json']['schema']['$ref'].endswith(body)
+        assert post['responses']['200']['content']['application/json']['schema']['$ref'].endswith(result)
+        assert schema['components']['schemas'][body]['additionalProperties'] is False
+    assert 'get' in schema['paths']['/feedback/reports/mine']
     assert "/game/combat/{session_id}" in schema["paths"]
     for suffix, model in (('prop-interact', 'CombatPropRequest'), ('parley', 'CombatParleyRequest')):
         route = schema['paths'][f'/game/combat/{{session_id}}/{suffix}']['post']

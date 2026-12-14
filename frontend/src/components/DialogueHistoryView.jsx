@@ -11,16 +11,18 @@
  * 输入：session（含 logs + campaign_state + current_scene + module_name）
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
+import LogFeedbackButton from './LogFeedbackButton'
 import { renderLightMarkdown } from '../utils/markdown'
 import { logsToHistoryEntries } from '../utils/dialogueHistory'
 
-export default function DialogueHistoryView({ session, player, onBack }) {
+export default function DialogueHistoryView({ session, player, onBack, onFeedback }) {
   const scrollRef = useRef(null)
   const [atBottom, setAtBottom] = useState(true)
   const [filter, setFilter] = useState('all')     // all / npc / player / roll / narr
 
   // 转换 logs → 条目
-  const allEntries = useMemo(() => logsToHistoryEntries(session?.logs || [], player), [session, player])
+  const allEntries = useMemo(() => (session?.logs || []).flatMap(log =>
+    logsToHistoryEntries([log], player).map(entry => ({ ...entry, logId: log.id }))), [session, player])
 
   // 章节：campaign_state.completed_scenes + current_scene（最后一个）
   const chapters = useMemo(() => {
@@ -163,9 +165,10 @@ export default function DialogueHistoryView({ session, player, onBack }) {
             )}
 
             {filteredEntries.map((h, i) => {
+              const flag = <LogFeedbackButton logId={h.logId} content={h.txt || h.rawText || h.label} onFeedback={onFeedback} />
               if (h.kind === 'narration' || h.kind === 'system') {
                 return (
-                  <p key={i} className="hist-narration">
+                  <p key={i} className="hist-narration">{flag}
                     {h.kind === 'system'
                       ? `· ${h.txt} ·`
                       : renderLightMarkdown(h.txt, 'var(--amber)')}
@@ -177,7 +180,7 @@ export default function DialogueHistoryView({ session, player, onBack }) {
                   <div key={i} className="hist-bubble npc">
                     <div className="hist-avatar npc" data-cls={h.cls || 'commoner'}>{h.letter}</div>
                     <div className="hist-body">
-                      <div className="hist-name">❖ {h.speaker}</div>
+                      <div className="hist-name">❖ {h.speaker} {flag}</div>
                       <p className={`hist-line ${h.emphasis ? 'emphasis' : ''}`}>
                         {renderLightMarkdown(h.txt, 'var(--amber)')}
                       </p>
@@ -189,7 +192,7 @@ export default function DialogueHistoryView({ session, player, onBack }) {
                 return (
                   <div key={i} className="hist-bubble player">
                     <div className="hist-body">
-                      <div className="hist-name">◈ {h.speaker}</div>
+                      <div className="hist-name">◈ {h.speaker} {flag}</div>
                       {h.choice && <div className="hist-choice-tag">{h.choice}</div>}
                       <p className="hist-line">{renderLightMarkdown(h.txt, '#fff8dd')}</p>
                     </div>
@@ -201,7 +204,7 @@ export default function DialogueHistoryView({ session, player, onBack }) {
                 const checkText = h.rawText || `${h.label}${h.dc != null ? ` · DC ${h.dc}` : h.against ? ` · ${h.against}` : ''}`
                 return (
                   <div key={i} className={`hist-roll ${h.result}`}>
-                    <span className="die">🎲</span>
+                    {flag}<span className="die">🎲</span>
                     <span className={`check ${h.rawText ? 'raw' : ''}`}>{checkText}</span>
                     {h.roll != null && (
                       <span className="calc">

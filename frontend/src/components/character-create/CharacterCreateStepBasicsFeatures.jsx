@@ -61,6 +61,7 @@ export default function CharacterCreateStepBasicsFeatures({ ctx }) {
               )
             })}
           </div>
+          {form.char_class === '奇械师' && <div className="hint">专精记入人物志，专精能力由主持人裁定。</div>}
           {!form.subclass && <div className="hint">可跳过，稍后决定</div>}
           {subclassCoverage && <div className="hint" role="status">
             <strong>{subclassCoverage.source}</strong> · {subclassCoverage.summary}
