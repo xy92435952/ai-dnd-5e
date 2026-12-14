@@ -142,8 +142,8 @@
 | `NG-M4-02` | `NG-M4` 环境即兴与劝降 | 近战非致命击倒 + 战中交涉劝降 + 战后存活 NPC 世界状态续接 | Codex (`dnd`) | Antigravity | **Done (`62a6df1f`, Audited & Merged)** |
 | `NG-M5-01` | `NG-M5` 模组工坊与编年史 | 离线 AI 模组编译器（PDF/大纲 → `ai-dnd-5e.module`）+ 拓扑预览 | Codex (`dnd`) | Antigravity | **Done (`37bc08ec`, Audited & Merged)** |
 | `NG-M5-02` | `NG-M5` 模组工坊与编年史 | 结案暗金羊皮画报导出 + 角色人物志跨模组头衔/伤疤传承 | Codex (`dnd`) | Antigravity | **Done (`37bc08ec`, Audited & Merged)** |
-| `P2-M1` | `P2-M1` 试玩闭环与极速破冰 | 局内一键「回合黑匣子反馈」+《极乐迪斯科》式 60 秒灵魂三问/一句话权威极速建卡与一键开团 | Codex (`dnd`) | Antigravity | **In Progress (`feat/p2-m1-feedback-and-quick-create`)** |
-| `P2-M2` | `P2-M2` 探索空间迷雾与怀表 | 服务端严格掩码「战争迷雾羊皮纸地城图」（中文化 + 图钉 + 一键移动）+「黄铜危机怀表」 | Codex (`dnd`) | Antigravity | **Pending** |
+| `P2-M1` | `P2-M1` 试玩闭环与极速破冰 | 局内一键「回合黑匣子反馈」+《极乐迪斯科》式 60 秒灵魂三问/一句话权威极速建卡与一键开团 | Codex (`dnd`) | Antigravity | **Done (`38153a21`, Audited & Merged)** |
+| `P2-M2` | `P2-M2` 探索空间迷雾与怀表 | 服务端严格掩码「战争迷雾羊皮纸地城图」（中文化 + 图钉 + 一键移动）+「黄铜危机怀表」 | Codex (`dnd`) | Antigravity | **In Progress (`feat/p2-m2-fog-map-and-crisis-watch`)** |
 | `P2-M3` | `P2-M3` 多人同屏骰盘与协助 | 原版 3D 骰盘多人同屏仪式 + 桌边快捷喝彩反应 + 5e 队友抢先「协助检定（Help 给优势）」 | Codex (`dnd`) | Antigravity | **Pending** |
 
 ---
