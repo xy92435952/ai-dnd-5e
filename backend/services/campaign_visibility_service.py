@@ -91,6 +91,8 @@ def public_game_state(
     *,
     viewer_character_id: CharacterView = None,
     viewer_user_id: str | None = None,
+    is_multiplayer: bool | None = None,
+    actor_names: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     if not isinstance(game_state, dict):
         return {}
@@ -99,6 +101,14 @@ def public_game_state(
     # Cached responses and request fingerprints are internal recovery data. A
     # response may contain a private action or check, even after last_turn moves on.
     public_state.pop("action_idempotency", None)
+    public_state.pop("table_check_ceremony", None)
+    if is_multiplayer is None:
+        is_multiplayer = "multiplayer" in game_state
+    if is_multiplayer:
+        from services.multiplayer_dice_ceremony_service import project_active_check
+        ceremony = project_active_check(game_state, viewer_user_id, actor_names)
+        if ceremony:
+            public_state["table_check_ceremony"] = ceremony
     public_state.pop('triggered_scene_whispers', None)
     public_state.pop('chronicle_encounters', None)
     public_state.pop('chronicle_commemorations', None)
@@ -173,12 +183,18 @@ def public_game_state(
         hidden_clue_identities = set()
     last_turn = public_state.get("last_turn")
     if isinstance(last_turn, dict):
+        recipients = last_turn.pop("visible_to_user_ids", None)
+        if recipients is not None and viewer_user_id not in recipients and (
+            not viewer_user_id or viewer_user_id != last_turn.get("last_actor_user_id")
+        ):
+            last_turn = {"needs_check": None, "player_choices": []}
         pending = last_turn.get("needs_check") or {}
         if isinstance(pending, dict) and pending.get('context'):
             pending['context'] = public_check_context(pending['context'])
         if pending.get("check_id") and (
             not viewer_user_id or last_turn.get("last_actor_user_id") != viewer_user_id
         ):
+            last_turn.pop("action_type", None)
             last_turn["needs_check"] = None
             last_turn["player_choices"] = []
         sanitized_last_turn = _sanitize_value(

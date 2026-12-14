@@ -197,8 +197,9 @@ async def execute_takeover(*, db, session, user_id, request):
         if session.is_multiplayer:
             from services.dm_thinking_service import start_dm_thinking
             from api.game_routes.action_runtime import broadcast_dm_thinking
-            thinking = await start_dm_thinking(db, session, actor_user_id=user_id, action_text=action_text)
-            await broadcast_dm_thinking(session.id, user_id, action_text, dm_thinking=thinking,
+            preview = "继续行动" if continuation_id else action_text
+            thinking = await start_dm_thinking(db, session, actor_user_id=user_id, action_text=preview)
+            await broadcast_dm_thinking(session.id, user_id, preview, dm_thinking=thinking,
                                         party_groups=((session.game_state or {}).get("multiplayer") or {}).get("party_groups") or [])
         response = await execute_exploration_action(
             db=db, session=session, module=module, characters=party, actor=character, actor_user_id=user_id,

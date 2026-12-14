@@ -22,6 +22,7 @@ from schemas.exploration_activity import ExplorationActivitySummary, PendingActi
 from schemas.character_appearance import Gender, CharacterPortrait
 from schemas.chronicle import CharacterLegacyEntry
 from schemas.passive_whispers import SkillWhisperView
+from schemas.gameplay import CheckHelpAssist
 
 
 # ─── 通用嵌套结构 ────────────────────────────────────────────
@@ -171,6 +172,11 @@ class SkillCheckResult(BaseModel):
 
     d20: int
     check_id: Optional[str] = None
+    actor_user_id: str | None = None
+    actor_name: str | None = None
+    check_type: str | None = None
+    critical_outcomes: bool = False
+    help_assist: CheckHelpAssist | None = None
     character_id: Optional[str] = None
     replayed: bool = False
     other_roll: Optional[int] = None

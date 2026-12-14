@@ -194,6 +194,8 @@ async def get_session(
         session.campaign_state,
         viewer_character_id=set(controlled_ids),
         viewer_user_id=user_id,
+        is_multiplayer=bool(session.is_multiplayer),
+        actor_names={char.id: char.name for char in party},
     )
     if prompt := public_state.get("pending_exploration_reaction"):
         from services.exploration_reaction_service import refresh_exploration_spell_prompt

@@ -15,7 +15,7 @@
     "types:api": "openapi-typescript ../backend/openapi.json -o src/types/api.d.ts"
   },
   "dependencies": {
-    "@3d-dice/dice-box": "^1.1.4",
+    "@3d-dice/dice-box": "1.1.4",
     "@3d-dice/dice-box-threejs": "^0.0.12",
     "@tailwindcss/vite": "^4.2.2",
     "@tanstack/react-query": "^5.95.2",

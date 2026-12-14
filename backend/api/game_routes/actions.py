@@ -26,6 +26,7 @@ from services.character_roster import CharacterRoster
 from services.game_action_source_service import normalize_action_source
 from services.game_combat_action_service import execute_natural_language_combat_action
 from services.game_exploration_service import execute_exploration_action
+from services.multiplayer_dice_ceremony_service import scoped_visibility
 from services.adjudication_service import assert_no_pending_adjudication, continuation_text, finish_check, require_check
 from services.gameplay_lock import gameplay_session_lock
 from services.rest_service import close_hit_dice_window
@@ -390,10 +391,14 @@ async def _run_player_action(
                     )
                 effective_action_text = multiplayer_decision.effective_action_text or req.action_text
         if not stream_exploration:
-            dm_thinking = await start_dm_thinking(db, session, actor_user_id=user_id, action_text=req.action_text)
+            visibility = multiplayer_decision.visibility if multiplayer_decision else {}
+            # Room projection already redacts normal action text across split parties.
+            private = visibility.get("knowledge_scope") == "actor" or visibility.get("scope") in {"private", "dm"}
+            preview = "继续行动" if req.resolution_id or private else req.action_text
+            dm_thinking = await start_dm_thinking(db, session, actor_user_id=user_id, action_text=preview)
             party_groups = ((session.game_state or {}).get("multiplayer", {}) or {}).get("party_groups") or []
             await _broadcast_dm_thinking(
-                session.id, user_id, req.action_text, dm_thinking=dm_thinking, party_groups=party_groups,
+                session.id, user_id, preview, dm_thinking=dm_thinking, party_groups=party_groups,
             )
     else:
         player = await db.get(Character, (
@@ -414,16 +419,20 @@ async def _run_player_action(
         if choice_actor and choice_actor != player.id:
             raise HTTPException(409, "这些选项属于上一位行动角色，请为当前角色重新声明行动")
     combat_state = await _load_latest_combat_state(db, session.id) if session.combat_active else None
+    audience = multiplayer_decision.visibility if multiplayer_decision else {}
+    if req.resolution_id:
+        record = require_check(session, req.resolution_id, user_id=user_id)
+        audience = scoped_visibility(session, record.visibility, user_id)
+    elif audience.get("scope") != "private" or audience.get("knowledge_scope") == "actor":
+        audience = scoped_visibility(session, audience, user_id)
     if stream and stream.started:
-        audience = (require_check(session, req.resolution_id, user_id=user_id).visibility if req.resolution_id
-                    else multiplayer_decision.visibility if multiplayer_decision else {})
         await stream.load_committed_history(db, audience)
 
     db.add(GameLog(
         session_id=req.session_id,
         role="player",
         content=req.action_text,
-        visibility=(require_check(session,req.resolution_id,user_id=user_id).visibility if req.resolution_id else None),
+        visibility=scoped_visibility(session, audience, user_id) or None,
         log_type="narrative" if not session.combat_active else "combat",
     ))
 
@@ -477,9 +486,7 @@ async def _run_player_action(
         if multiplayer_room_state_changed:
             await broadcast_multiplayer_room_state(db=db, session=session)
 
-    after_multiplayer_success.multiplayer_visibility = (
-        multiplayer_decision.visibility if multiplayer_decision else {}
-    )
+    after_multiplayer_success.multiplayer_visibility = audience
     after_multiplayer_success.multiplayer_table_reason = (
         multiplayer_decision.table_reason if multiplayer_decision else ""
     )
@@ -561,7 +568,8 @@ async def _start_exploration_stream(db, req, session, module, actor, user_id, so
             raise HTTPException(409, '这些选项属于上一位行动角色，请为当前角色重新声明行动')
         if choice_check_proposal(session, req.action_text):
             return True
-    await start_dm_thinking(db, session, actor_user_id=user_id, action_text=req.action_text, commit=False)
+    preview = "继续行动" if req.resolution_id else req.action_text
+    await start_dm_thinking(db, session, actor_user_id=user_id, action_text=preview, commit=False)
     scene, focus = _stage_subject(session, module, actor, req.action_text)
     stream.cue(session=session, actor=actor, continuation=bool(req.resolution_id), scene=scene, focus=focus)
     return False

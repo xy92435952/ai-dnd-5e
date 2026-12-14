@@ -13,7 +13,7 @@ function continuation(result, check) {
   }
 }
 
-export function useSkillCheck({ sessionId, playerId, player = null, characters = [], addLog, onLuckySpent = null, onBardicInspirationSpent = null }) {
+export function useSkillCheck({ sessionId, playerId, player = null, characters = [], addLog, onTableRoll, onLuckySpent = null, onBardicInspirationSpent = null }) {
   const showDice = useGameStore(s => s.showDice)
   const [pendingCheck, setPendingCheck] = useState(null)
   const [checkRolling, setCheckRolling] = useState(false)
@@ -39,7 +39,13 @@ export function useSkillCheck({ sessionId, playerId, player = null, characters =
       setPendingCheck({ ...pendingCheck, check_id: result.check_id, phase: 'resolved', result })
       if (result.lucky?.spent) onLuckySpent?.(result.lucky.lucky_points_remaining)
       if (result.bardic_inspiration?.spent) onBardicInspirationSpent?.(result.bardic_inspiration.uses_remaining)
-      showDice({
+      if (onTableRoll && result.check_id) {
+        onTableRoll({
+          ...pendingCheck, ...result, type: 'dice_roll_ceremony', phase: 'resolved', result,
+          actor_name: result.actor_name || checkCharacter?.name || '冒险者',
+          actor_character_id: pendingCheck.character_id || playerId,
+        })
+      } else showDice({
         faces: 20, result: result.d20, label: `${pendingCheck.check_type}检定`,
         count: result.other_roll == null ? 1 : 2,
         checkType: 'ability', criticalOutcomes: Boolean(result.house_rule),
@@ -61,7 +67,7 @@ export function useSkillCheck({ sessionId, playerId, player = null, characters =
     } finally {
       setCheckRolling(false)
     }
-  }, [pendingCheck, checkRolling, sessionId, playerId, player, characters, addLog, onLuckySpent, onBardicInspirationSpent, showDice])
+  }, [pendingCheck, checkRolling, sessionId, playerId, player, characters, addLog, onLuckySpent, onBardicInspirationSpent, showDice, onTableRoll])
 
   return { pendingCheck, setPendingCheck, checkRolling, rollPending }
 }

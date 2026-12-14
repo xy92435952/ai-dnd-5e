@@ -26,12 +26,13 @@ def check_prompt(record: CheckResolution) -> dict:
         "required":True, "check_id":record.id, "check_type":record.check_type,
         "ability":record.ability, "dc":record.dc, "character_id":record.actor_character_id,
         "advantage":record.advantage, "disadvantage":record.disadvantage,
+        **({"help_assist": record.help_assist.model_dump()} if record.help_assist else {}),
         "context":public_check_context(record.context), "phase":record.phase,
         "result":record.result if record.phase == "resolved" else None,
     }
 
 
-def register_pending_check(session, proposal: dict, *, character_id: str, user_id: str, action_text: str, visibility: dict | None = None) -> CheckResolution:
+def register_pending_check(session, proposal: dict, *, character_id: str, user_id: str, action_text: str, visibility: dict | None = None, actor_name: str = "") -> CheckResolution:
     state = read_gameplay_state(session)
     active = state.adjudication.checks.get(state.adjudication.active_check_id or "")
     if active and active.phase != "completed":
@@ -52,7 +53,7 @@ def register_pending_check(session, proposal: dict, *, character_id: str, user_i
             check_type=kind,ability=ability,dc=proposal.get("dc",10),
             advantage=bool(proposal.get("advantage")),disadvantage=bool(proposal.get("disadvantage")),
             context=str(action_text or proposal.get("context") or "进行检定")[:2000],
-            visibility=visibility or {},
+            visibility=visibility or {}, actor_name=actor_name,
         )
     except ValidationError as exc:
         raise HTTPException(502, "DM 检定格式无效，请重新裁决") from exc
@@ -99,6 +100,7 @@ def store_check_result(session, record: CheckResolution, result: dict) -> None:
     state = read_gameplay_state(session)
     current = state.adjudication.checks[record.id]
     current.phase = "resolved"
+    current.actor_name = result.get("actor_name") or current.actor_name
     current.result = dict(result)
     write_gameplay_state(session,state)
     turn = dict((session.game_state or {}).get("last_turn") or {})
@@ -110,7 +112,9 @@ def store_check_result(session, record: CheckResolution, result: dict) -> None:
 def continuation_text(record: CheckResolution) -> str:
     result = record.result
     outcome = "成功" if result.get("success") else "失败"
-    return f"[服务端已结算检定 {record.id}：{record.check_type} {outcome}，d20={result['d20']}，总值 {result['total']} vs DC {record.dc}] 原行动：{record.context}。请叙述该结果及后果，不得重新掷骰或改判。"
+    assist = record.help_assist
+    help_text = f"队友{assist.helper_character_name}已协助：「{assist.reason}」。" if assist else ""
+    return f"[服务端已结算检定 {record.id}：{record.check_type} {outcome}，d20={result['d20']}，总值 {result['total']} vs DC {record.dc}] 原行动：{record.context}。{help_text}请叙述该结果及后果，不得重新掷骰或改判。"
 
 
 def finish_check(session, check_id: str, response: dict) -> None:

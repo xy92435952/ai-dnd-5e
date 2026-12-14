@@ -19,6 +19,7 @@ from schemas.ws_events import (
     MemberOnline, MemberOffline, Typing, WSError,
     DMThinkingStart, DMResponded, DMStreamBeat, DMStreamAbort, DMSpeakTurn, ExplorationReactionPrompt,
     RoomStateUpdated, GameplayUpdated, CombatUpdate, TurnChanged, EntityMoved,
+    CheckPendingCeremony, DiceRollCeremony, DiceReactionUpdated,
 )
 
 
@@ -28,6 +29,7 @@ ALL_CLASSES = [
     MemberOnline, MemberOffline, Typing, WSError,
     DMThinkingStart, DMResponded, DMStreamBeat, DMStreamAbort, DMSpeakTurn, ExplorationReactionPrompt,
     RoomStateUpdated, GameplayUpdated, CombatUpdate, TurnChanged, EntityMoved,
+    CheckPendingCeremony, DiceRollCeremony, DiceReactionUpdated,
 ]
 
 

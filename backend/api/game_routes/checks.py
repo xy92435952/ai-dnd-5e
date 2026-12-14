@@ -4,7 +4,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.deps import assert_can_act, assert_session_access, get_session_or_404, get_user_id
 from database import get_db
 from models import Character, GameLog
-from schemas.game_requests import SkillCheckRequest
+from schemas.game_requests import CheckHelpRequest, CheckReactionRequest, SkillCheckRequest
+from schemas.gameplay import TableCheckCeremony
+from services.multiplayer_dice_ceremony_service import (
+    announce_check, assist_check, ceremony_recipients, reaction_lock, react_to_check,
+    scoped_visibility, send_ceremony, table_snapshot,
+)
+from services.player_action_text import public_check_context
 from schemas.game_responses import SkillCheckResult
 from services.armor_proficiency_service import armor_roll_context
 from services.adjudication_service import adopt_legacy_check, require_check, store_check_result
@@ -18,6 +24,37 @@ from services.skill_names import normalize_skill_name
 from services.character_control_service import reconcile_pending_control
 
 router = APIRouter(prefix="/game", tags=["game"])
+
+
+@router.post("/sessions/{session_id}/checks/{check_id}/help", response_model=TableCheckCeremony)
+async def help_check(session_id: str, check_id: str, req: CheckHelpRequest,
+                     db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+    async with gameplay_session_lock(session_id):
+        session = await get_session_or_404(session_id, db)
+        await assert_session_access(session, user_id, db)
+        await reconcile_pending_control(db, session)
+        record = await assist_check(db, session, check_id, user_id, req)
+        recipients = await ceremony_recipients(db, session, record)
+        snapshot = table_snapshot(record)
+        stamp = await commit_revisioned(db, session, session_changed=True, combat_changed=False)
+    await send_ceremony(session_id, recipients, snapshot, revision=stamp.session_revision)
+    return snapshot
+
+
+@router.post("/sessions/{session_id}/checks/{check_id}/react", response_model=TableCheckCeremony)
+async def react_check(session_id: str, check_id: str, req: CheckReactionRequest,
+                      db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+    # Serialize only the small JSON write. Never hold the gameplay lock for reaction delivery.
+    async with reaction_lock(session_id, check_id) as window:
+        session = await get_session_or_404(session_id, db)
+        await assert_session_access(session, user_id, db)
+        record, snapshot = await react_to_check(db, session, check_id, user_id, req)
+        recipients = await ceremony_recipients(db, session, record)
+        await db.commit()
+        if window:
+            window.latest = snapshot
+    await send_ceremony(session_id, recipients, snapshot.model_dump(), reaction=True)
+    return snapshot
 
 
 @router.post("/skill-check", response_model=SkillCheckResult)
@@ -72,12 +109,19 @@ async def resolve_skill_check_locked(req, db, user_id):
     except (LuckyFeatError,BardicInspirationError) as exc:
         raise HTTPException(exc.status_code,exc.detail) from exc
     result = apply_ability_check_profile(result,read_gameplay_state(session).rules)
-    result.update(check_id=record.id,character_id=character.id,context=record.context,replayed=False)
+    result.update(check_id=record.id, character_id=character.id, context=public_check_context(record.context),
+                  actor_name=character.name, actor_user_id=record.actor_user_id, check_type=record.check_type,
+                  critical_outcomes=bool(read_gameplay_state(session).rules.house_rules.ability_check_critical_outcomes),
+                  replayed=False)
+    if record.help_assist:
+        result["help_assist"] = record.help_assist.model_dump()
     store_check_result(session,record,result)
     db.add(GameLog(
         session_id=session.id,role="system",log_type="dice",dice_result=result,
-        visibility={"knowledge_scope":"actor","visible_to_user_ids":[user_id]} if session.is_multiplayer else None,
+        visibility=scoped_visibility(session, record.visibility, user_id) if session.is_multiplayer else None,
         content=f"🎲 {character.name}【{record.check_type}】d20={result['d20']}，总值 {result['total']} vs DC {record.dc} → {'成功' if result['success'] else '失败'}",
     ))
     stamp = await commit_revisioned(db,session,session_changed=True,combat_changed=False)
+    if session.is_multiplayer:
+        await announce_check(db, session, read_gameplay_state(session).adjudication.checks[record.id])
     return {**result,"session_revision":stamp.session_revision}

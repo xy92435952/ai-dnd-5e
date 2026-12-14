@@ -19,7 +19,14 @@ if (import.meta.hot) {
 }
 
 async function ensureDiceBox() {
-  if (diceBoxInstance) return diceBoxInstance
+  if (diceBoxInstance) {
+    const container = document.getElementById('dice-roller-persistent')
+    if (container && diceBoxInstance.canvas && !container.contains(diceBoxInstance.canvas)) {
+      container.append(diceBoxInstance.canvas)
+      diceBoxInstance.resizeWorld?.()
+    }
+    return diceBoxInstance
+  }
   if (initPromise) return initPromise
 
   initPromise = (async () => {
@@ -29,6 +36,7 @@ async function ensureDiceBox() {
 
       const box = new DiceBox({
         container: '#dice-roller-persistent',
+        offscreen: false, // server-confirmed d20s must orient before the final frame
         assetPath: '/assets/',
         theme: 'default',
         scale: 6,
@@ -58,6 +66,29 @@ async function ensureDiceBox() {
   })()
 
   return initPromise
+}
+
+export function animateServerDice(roll) {
+  let cancelled = false
+  let playback
+  async function play() {
+    if (!window.WebGLRenderingContext && !window.WebGL2RenderingContext) return
+    const values = [roll.result, roll.otherRoll].filter(n => Number.isInteger(n) && n >= 1 && n <= 20)
+    if (!values.length) return
+    const [box, { default: World }, { playTableDice }] = await Promise.all([
+      ensureDiceBox(), import('@3d-dice/dice-box/dist/world.onscreen.js'), import('./tableDicePhysics'),
+    ])
+    if (!box || cancelled) return
+    box.clear()
+    playback = playTableDice(box, World, values)
+    await playback?.completion
+  }
+  play().catch(() => { if (!cancelled) clearDiceBox() })
+  return () => {
+    cancelled = true
+    playback?.release()
+    if (playback) clearDiceBox()
+  }
 }
 
 export function normalizeDiceRollResult(results, faces = 20, count = 1) {
@@ -129,6 +160,7 @@ async function executeRoll(faces, count) {
 
   try {
     box.clear()
+    if (box.canvas) box.canvas.style.visibility = ''
     const diceCount = Math.max(1, Math.min(count, 10))
     const rollPromise = new Promise(resolve => {
       box._onSettled = (results) => {

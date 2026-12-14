@@ -1,3 +1,4 @@
+import { AssistanceBanner } from './MultiplayerDiceCeremony'
 import { getLuckyPointsRemaining } from '../../utils/lucky'
 import { getBardicInspiration } from '../../utils/bardicInspiration'
 
@@ -24,6 +25,7 @@ export default function DialoguePendingCheck({
       <div className="eyebrow dialogue-pending-check-title" role="status" aria-live="polite">
         🎲 {pendingCheck.check_type}检定 · DC {pendingCheck.dc}
       </div>
+      <AssistanceBanner assist={pendingCheck.help_assist} />
       <p className="dialogue-pending-check-context">
         {pendingCheck.context || '请投骰决定结果'}
       </p>

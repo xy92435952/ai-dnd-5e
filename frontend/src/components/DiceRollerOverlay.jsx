@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
+import { TableReactions } from './adventure/MultiplayerDiceCeremony'
 import { useGameStore } from '../store/gameStore'
 import {
+  animateServerDice,
   clearDiceBox,
   completePendingDiceRoll,
   getPendingRollConfig,
@@ -17,7 +19,7 @@ import {
 // React 组件
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-export default function DiceRollerOverlay() {
+export default function DiceRollerOverlay({ check, sessionId, myUserId, onUpdate }) {
   const { diceRoll, dicePrompt, hideDice, hideDicePrompt, combatActive } = useGameStore()
   const [visible, setVisible] = useState(false)
   const [phase, setPhase] = useState('idle')  // 'idle' | 'waiting' | 'rolling' | 'result'
@@ -57,11 +59,15 @@ export default function DiceRollerOverlay() {
     setPhase('result')
     setRollResult(diceRoll)
 
+    const stop = diceRoll.checkId ? animateServerDice(diceRoll) : null
     hideTimerRef.current = setTimeout(() => {
       if (animIdRef.current === myId) dismiss()
-    }, 3500)
+    }, diceRoll.checkId ? 5500 : 3500)
 
-    return () => clearTimeout(hideTimerRef.current)
+    return () => {
+      clearTimeout(hideTimerRef.current)
+      stop?.()
+    }
   }, [diceRoll, dismiss])
 
   // ── 点击投掷处理 ──
@@ -79,6 +85,7 @@ export default function DiceRollerOverlay() {
   // 展示数据
   const promptData = dicePrompt || {}
   const resultData = rollResult || diceRoll || {}
+  const table = Boolean(resultData.checkId && resultData.checkId === check?.check_id)
   const faces = resultData.faces || promptData.faces || 20
   const result = resultData.result || resultData.total || 0
   const label = resultData.label || ''
@@ -95,12 +102,14 @@ export default function DiceRollerOverlay() {
         id="dice-roller-persistent"
         className="dice-roller-persistent"
         data-visible={visible}
+        data-table={table}
       />
 
       {/* 覆盖层 UI */}
       {visible && (
         <div
           className="dice-overlay-shell"
+          data-table={table}
           data-phase={phase}
           data-combat={combatActive}
           onClick={phase === 'result' ? dismiss : undefined}
@@ -157,6 +166,13 @@ export default function DiceRollerOverlay() {
                   </p>
                 </div>
               )}
+              {table && <>
+                <span className="dice-table-assist">
+                  {resultData.otherRoll != null && `另一枚 d20 · ${resultData.otherRoll} · `}
+                  {resultData.helperName && `🤝 ${resultData.helperName} 协助`}
+                </span>
+                <TableReactions {...{ check, sessionId, myUserId, onUpdate }} />
+              </>}
               <p className="dice-result-dismiss-hint" data-combat={combatActive}>点击任意处关闭</p>
             </div>
           )}

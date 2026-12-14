@@ -106,7 +106,7 @@ def _build_deterministic_decision(action_text: str, context: dict) -> Multiplaye
         visibility={
             "scope": "group" if visible_to else "party",
             "group_id": focus_group_id,
-            "visible_to_user_ids": visible_to,
+            **({"visible_to_user_ids": visible_to} if visible_to else {}),
         },
     )
 
@@ -306,6 +306,6 @@ def _build_process_group_decision(
         visibility={
             "scope": table_decision.knowledge_scope,
             "group_id": focus_group_id,
-            "visible_to_user_ids": visible_to,
+            **({"visible_to_user_ids": visible_to} if visible_to or table_decision.knowledge_scope != "party" else {}),
         },
     )

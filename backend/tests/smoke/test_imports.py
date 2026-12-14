@@ -421,6 +421,8 @@ def test_game_route_paths_match_current_contract():
         "/game/sessions/{session_id}/sleep",
         "/game/sessions/{session_id}/sleep/{character_id}",
         "/game/sessions/{session_id}/whispers/{log_id}/share",
+        "/game/sessions/{session_id}/checks/{check_id}/help",
+        "/game/sessions/{session_id}/checks/{check_id}/react",
         "/game/skill-check",
     }
     actual = {r.path for r in iter_effective_routes(router)}

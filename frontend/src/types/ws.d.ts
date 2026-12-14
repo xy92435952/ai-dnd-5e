@@ -144,6 +144,32 @@ export interface DMResponded extends WSEventEnvelope {
   }
 }
 
+type TableCheck = import('./api').components['schemas']['TableCheckCeremony']
+export interface CheckPendingCeremony extends WSEventEnvelope, TableCheck {
+  type: 'check_pending_ceremony'
+  phase: 'pending'
+}
+
+export interface DiceRollCeremony extends WSEventEnvelope, TableCheck {
+  type: 'dice_roll_ceremony'
+  phase: 'resolved'
+  d20: number
+  other_roll?: number | null
+  modifier: number
+  total: number
+  success: boolean
+  critical_outcomes: boolean
+  lucky?: Record<string, unknown> | null
+  bardic_inspiration?: Record<string, unknown> | null
+}
+
+export interface DiceReactionUpdated extends WSEventEnvelope {
+  type: 'dice_reaction_updated'
+  check_id: string
+  reactions: import('./api').components['schemas']['TableDiceReaction'][]
+  reaction_version: number
+}
+
 export interface DMStreamBeat extends WSEventEnvelope {
   type: 'dm_stream_beat'
   session_revision?: null
@@ -322,6 +348,9 @@ export type WSEvent =
   | WSError
   | DMThinkingStart
   | DMResponded
+  | CheckPendingCeremony
+  | DiceRollCeremony
+  | DiceReactionUpdated
   | DMStreamBeat
   | DMStreamAbort
   | DMSpeakTurn

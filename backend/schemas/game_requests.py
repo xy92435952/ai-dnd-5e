@@ -1,7 +1,7 @@
 from typing import Annotated, Literal, Optional
 
 from pydantic import BaseModel, Field, ConfigDict, model_validator
-from schemas.gameplay import RulesProfile
+from schemas.gameplay import RulesProfile, TableEmote
 
 
 class CreateSessionRequest(BaseModel):
@@ -22,6 +22,19 @@ class PlayerActionRequest(BaseModel):
     resolution_id: Optional[str] = Field(default=None, max_length=100)
     combat_id: Optional[str] = Field(default=None, min_length=1, max_length=100)
     expected_turn_token: Optional[str] = Field(default=None, min_length=1, max_length=200)
+
+
+class CheckHelpRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    helper_character_id: str | None = None
+    reason: str = Field(min_length=2, max_length=160)
+
+
+class CheckReactionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    emote: TableEmote
 
 
 class SkillCheckRequest(BaseModel):

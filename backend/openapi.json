@@ -3661,6 +3661,91 @@
         "title": "CharacterRestResult",
         "type": "object"
       },
+      "CheckHelpAssist": {
+        "additionalProperties": false,
+        "properties": {
+          "applied_effect": {
+            "enum": [
+              "granted_advantage",
+              "canceled_disadvantage"
+            ],
+            "title": "Applied Effect",
+            "type": "string"
+          },
+          "helper_character_id": {
+            "title": "Helper Character Id",
+            "type": "string"
+          },
+          "helper_character_name": {
+            "title": "Helper Character Name",
+            "type": "string"
+          },
+          "helper_user_id": {
+            "title": "Helper User Id",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "helper_user_id",
+          "helper_character_id",
+          "helper_character_name",
+          "reason",
+          "applied_effect"
+        ],
+        "title": "CheckHelpAssist",
+        "type": "object"
+      },
+      "CheckHelpRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "helper_character_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Helper Character Id"
+          },
+          "reason": {
+            "maxLength": 160,
+            "minLength": 2,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "CheckHelpRequest",
+        "type": "object"
+      },
+      "CheckReactionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "emote": {
+            "enum": [
+              "nat_fire",
+              "applause",
+              "gasp",
+              "skull"
+            ],
+            "title": "Emote",
+            "type": "string"
+          }
+        },
+        "required": [
+          "emote"
+        ],
+        "title": "CheckReactionRequest",
+        "type": "object"
+      },
       "ChronicleCommemorateRequest": {
         "properties": {
           "character_id": {
@@ -16744,6 +16829,28 @@
         "additionalProperties": true,
         "description": "对应 services.dnd_rules.roll_skill_check 的返回。",
         "properties": {
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "actor_user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor User Id"
+          },
           "advantage": {
             "default": false,
             "title": "Advantage",
@@ -16771,6 +16878,22 @@
             ],
             "title": "Check Id"
           },
+          "check_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Type"
+          },
+          "critical_outcomes": {
+            "default": false,
+            "title": "Critical Outcomes",
+            "type": "boolean"
+          },
           "d20": {
             "title": "D20",
             "type": "integer"
@@ -16779,6 +16902,16 @@
             "default": false,
             "title": "Disadvantage",
             "type": "boolean"
+          },
+          "help_assist": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckHelpAssist"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "modifier": {
             "title": "Modifier",
@@ -18395,6 +18528,134 @@
           "text"
         ],
         "title": "TTSSynthesizeRequest",
+        "type": "object"
+      },
+      "TableCheckCeremony": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_character_id": {
+            "title": "Actor Character Id",
+            "type": "string"
+          },
+          "actor_name": {
+            "title": "Actor Name",
+            "type": "string"
+          },
+          "actor_user_id": {
+            "title": "Actor User Id",
+            "type": "string"
+          },
+          "advantage": {
+            "title": "Advantage",
+            "type": "boolean"
+          },
+          "check_id": {
+            "title": "Check Id",
+            "type": "string"
+          },
+          "check_type": {
+            "title": "Check Type",
+            "type": "string"
+          },
+          "context": {
+            "title": "Context",
+            "type": "string"
+          },
+          "dc": {
+            "title": "Dc",
+            "type": "integer"
+          },
+          "disadvantage": {
+            "title": "Disadvantage",
+            "type": "boolean"
+          },
+          "help_assist": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckHelpAssist"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "phase": {
+            "enum": [
+              "pending",
+              "resolved",
+              "completed"
+            ],
+            "title": "Phase",
+            "type": "string"
+          },
+          "reaction_version": {
+            "default": 0,
+            "title": "Reaction Version",
+            "type": "integer"
+          },
+          "reactions": {
+            "items": {
+              "$ref": "#/components/schemas/TableDiceReaction"
+            },
+            "title": "Reactions",
+            "type": "array"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          }
+        },
+        "required": [
+          "check_id",
+          "actor_user_id",
+          "actor_character_id",
+          "actor_name",
+          "check_type",
+          "dc",
+          "advantage",
+          "disadvantage",
+          "context",
+          "phase"
+        ],
+        "title": "TableCheckCeremony",
+        "type": "object"
+      },
+      "TableDiceReaction": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "emote": {
+            "enum": [
+              "nat_fire",
+              "applause",
+              "gasp",
+              "skull"
+            ],
+            "title": "Emote",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "display_name",
+          "emote"
+        ],
+        "title": "TableDiceReaction",
         "type": "object"
       },
       "TactileSearch": {
@@ -25893,6 +26154,128 @@
           }
         },
         "summary": "Save Checkpoint",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/sessions/{session_id}/checks/{check_id}/help": {
+      "post": {
+        "operationId": "help_check_game_sessions__session_id__checks__check_id__help_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "check_id",
+            "required": true,
+            "schema": {
+              "title": "Check Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckHelpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableCheckCeremony"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Help Check",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/sessions/{session_id}/checks/{check_id}/react": {
+      "post": {
+        "operationId": "react_check_game_sessions__session_id__checks__check_id__react_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "check_id",
+            "required": true,
+            "schema": {
+              "title": "Check Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckReactionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableCheckCeremony"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "React Check",
         "tags": [
           "game"
         ]

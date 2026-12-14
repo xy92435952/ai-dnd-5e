@@ -12,6 +12,7 @@ from services.context_builder import ContextBuilder
 from services.dm_thinking_service import clear_dm_thinking, clear_dm_thinking_state
 from services.game_combat_setup_service import init_combat
 from services.game_multiplayer_service import send_dm_responded_with_visibility
+from services.multiplayer_dice_ceremony_service import announce_check, narrating_check, scoped_visibility
 from services.langgraph_client import langgraph_client
 from services.exploration_reaction_service import project_exploration_reaction_prompt
 from services.state_applicator import StateApplicator
@@ -54,7 +55,8 @@ async def execute_exploration_action(
     proposal = choice_check_proposal(session, displayed_action) if action_source == 'ai_generated_choice' else None
     multiplayer_visibility = getattr(after_success, 'multiplayer_visibility', {}) if after_success else {}
     if continuation_check_id:
-        multiplayer_visibility = require_check(session, continuation_check_id, user_id=actor_user_id).visibility
+        record = require_check(session, continuation_check_id, user_id=actor_user_id)
+        multiplayer_visibility = scoped_visibility(session, record.visibility, actor_user_id)
 
     builder = ContextBuilder(session=session, module=module, characters=characters, combat_state=combat_state)
     inputs = None if stream else await builder.build(player_action=action_text, current_actor_id=actor.id if actor else None)
@@ -79,7 +81,8 @@ async def execute_exploration_action(
                     )
                 else:
                     operation = langgraph_client.call_dm_agent(**inputs)
-                dm_result = await asyncio.wait_for(operation, timeout=max(0.1, float(settings.dm_agent_timeout_seconds)))
+                async with narrating_check(session, continuation_check_id):
+                    dm_result = await asyncio.wait_for(operation, timeout=max(0.1, float(settings.dm_agent_timeout_seconds)))
         except asyncio.TimeoutError as exc:
             await db.rollback()
             return _build_llm_failure_response(
@@ -113,6 +116,13 @@ async def execute_exploration_action(
             except (ValueError,TypeError,AttributeError):
                 await db.rollback()
                 return _build_llm_failure_response("Invalid continuation output")
+        if session.is_multiplayer and not continuation_check_id:
+            try:
+                proposal = json.loads(dm_result["result"]).get("needs_check")
+            except (ValueError, TypeError, AttributeError):
+                proposal = None
+            if isinstance(proposal, dict) and proposal.get("required"):
+                multiplayer_visibility = scoped_visibility(session, multiplayer_visibility, actor_user_id)
         multiplayer_table_reason = getattr(after_success, "multiplayer_table_reason", "") if after_success else ""
         multiplayer_table_decision = getattr(after_success, "multiplayer_table_decision", {}) if after_success else {}
         _attach_multiplayer_table_metadata(
@@ -193,7 +203,7 @@ async def apply_exploration_output(*, db, session, module, characters, actor, ac
             raise ValueError("A pending check must belong to an acting character")
         record = register_pending_check(
             session,applied.needs_check,character_id=actor.id,user_id=actor_user_id,
-            action_text=displayed_action,visibility=multiplayer_visibility,
+            action_text=displayed_action, visibility=multiplayer_visibility, actor_name=actor.name,
         )
         applied.needs_check = check_prompt(record)
 
@@ -204,6 +214,7 @@ async def apply_exploration_output(*, db, session, module, characters, actor, ac
         actor_character_id=actor.id if actor else None,
         is_takeover=is_takeover,
         takeover_by_user_id=takeover_by_user_id,
+        visible_to_user_ids=multiplayer_visibility.get("visible_to_user_ids"),
     )
     next_speaker_user_id = None
     if (
@@ -263,6 +274,8 @@ async def apply_exploration_output(*, db, session, module, characters, actor, ac
 
     if session.is_multiplayer:
         from services.passive_whisper_service import notify_passive_whisper_recipients
+        if (applied.needs_check or {}).get("required"):
+            await announce_check(db, session, record)
         await notify_passive_whisper_recipients(session, applied.skill_whispers, actor_user_id=actor_user_id)
         await _broadcast_exploration_result(
             db=db,
@@ -338,6 +351,7 @@ def _persist_last_turn(
     actor_character_id: str | None,
     is_takeover: bool,
     takeover_by_user_id: Optional[str],
+    visible_to_user_ids: list[str] | None,
 ) -> None:
     game_state = dict(session.game_state or {})
     last_turn = {
@@ -348,6 +362,8 @@ def _persist_last_turn(
         "action_type": applied.action_type,
         "ts": datetime.utcnow().isoformat(),
     }
+    if visible_to_user_ids:
+        last_turn["visible_to_user_ids"] = visible_to_user_ids
     if applied.exploration_reaction_prompt:
         last_turn["pending_exploration_reaction_id"] = applied.exploration_reaction_prompt.get("id")
     if is_takeover:

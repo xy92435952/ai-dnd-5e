@@ -227,7 +227,45 @@ class CharacterController(DomainModel):
         return self
 
 
+class CheckHelpAssist(DomainModel):
+    helper_user_id: str
+    helper_character_id: str
+    helper_character_name: str
+    reason: str
+    applied_effect: Literal["granted_advantage", "canceled_disadvantage"]
+
+
+TableEmote = Literal["nat_fire", "applause", "gasp", "skull"]
+
+
+class TableDiceReaction(DomainModel):
+    user_id: str
+    display_name: str
+    emote: TableEmote
+
+
+class TableCheckCeremony(DomainModel):
+    check_id: str
+    actor_user_id: str
+    actor_character_id: str
+    actor_name: str
+    check_type: str
+    dc: int
+    advantage: bool
+    disadvantage: bool
+    context: str
+    phase: Literal["pending", "resolved", "completed"]
+    help_assist: CheckHelpAssist | None = None
+    reactions: list[TableDiceReaction] = Field(default_factory=list)
+    reaction_version: int = 0
+    result: dict | None = None
+
+
 class CheckResolution(DomainModel):
+    actor_name: str = ""
+    help_assist: CheckHelpAssist | None = None
+    reactions: list[TableDiceReaction] = Field(default_factory=list)
+    reaction_version: int = 0
     id: str
     actor_character_id: str
     actor_user_id: str

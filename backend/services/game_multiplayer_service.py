@@ -160,7 +160,15 @@ async def send_dm_responded_with_visibility(
         await send_visible_dm_event(session.id, event, visibility)
         return
     visible_to = visibility.get('visible_to_user_ids') or []
-    if session.is_multiplayer and visibility.get('scope') in {'group', 'private'} and visible_to:
+    # Empty recipients on a table-only focus switch announce the new speaker group.
+    focus_announcement = (
+        getattr(event, 'action_type', None) == 'multiplayer_table'
+        and (getattr(event, 'table_decision', None) or {}).get('decision') == 'switch_focus'
+        and visibility.get('scope') == 'group' and not visible_to
+    )
+    if session.is_multiplayer and not focus_announcement and (
+        visible_to or visibility.get('scope') in {'group', 'private', 'dm'}
+    ):
         await send_visible_dm_event(session.id, event, visibility)
         return
     await ws_manager.broadcast(session.id, event)
@@ -174,7 +182,7 @@ async def send_visible_dm_event(session_id, event, visibility=None, *, exclude_u
 
     visibility = visibility or {}
     visible_to = visibility.get('visible_to_user_ids') or []
-    if not visible_to and visibility.get('scope') not in {'private', 'group'}:
+    if not visible_to and visibility.get('scope') not in {'private', 'group', 'dm'}:
         if exclude_user_id is None:
             await ws_manager.broadcast(session_id, event)
             return

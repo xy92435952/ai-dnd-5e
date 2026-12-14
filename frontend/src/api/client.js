@@ -222,6 +222,10 @@ export const gameApi = {
    * @returns {Promise<SkillCheckResult>}
    */
   skillCheck: (data) => api.post('/game/skill-check', data),
+  helpCheck: (sessionId, checkId, helperId, reason) => api.post(
+    `/game/sessions/${sessionId}/checks/${checkId}/help`, { helper_character_id: helperId, reason }),
+  reactToCheck: (sessionId, checkId, emote) => api.post(
+    `/game/sessions/${sessionId}/checks/${checkId}/react`, { emote }),
 
   /**
    * 休息（长 / 短）

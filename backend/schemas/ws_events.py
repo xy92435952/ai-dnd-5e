@@ -25,6 +25,9 @@ from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
+from schemas.gameplay import TableCheckCeremony, TableDiceReaction
+
+
 class _BaseEvent(BaseModel):
     """所有 WS 事件的公共父类。"""
     model_config = ConfigDict(extra="allow")
@@ -151,6 +154,31 @@ class DMResponded(_BaseEvent):
     table_reason: str = ""
     table_decision: dict = Field(default_factory=dict)
     stream_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
+
+
+class CheckPendingCeremony(_BaseEvent, TableCheckCeremony):
+    type: Literal["check_pending_ceremony"] = "check_pending_ceremony"
+    phase: Literal["pending"] = "pending"
+
+
+class DiceRollCeremony(_BaseEvent, TableCheckCeremony):
+    type: Literal["dice_roll_ceremony"] = "dice_roll_ceremony"
+    phase: Literal["resolved"] = "resolved"
+    d20: int
+    other_roll: int | None = None
+    modifier: int
+    total: int
+    success: bool
+    critical_outcomes: bool = False
+    lucky: dict | None = None
+    bardic_inspiration: dict | None = None
+
+
+class DiceReactionUpdated(_BaseEvent):
+    type: Literal["dice_reaction_updated"] = "dice_reaction_updated"
+    check_id: str
+    reactions: list[TableDiceReaction]
+    reaction_version: int
 
 
 class DMStreamBeat(_BaseEvent):
@@ -340,6 +368,7 @@ WSEvent = Union[
     AiCompanionsFilled, MemberKicked, HostTransferred, CharacterClaimed,
     MemberOnline, MemberOffline, Typing, WSError,
     DMThinkingStart, DMResponded, DMStreamBeat, DMStreamAbort, DMSpeakTurn, RoomStateUpdated,
+    CheckPendingCeremony, DiceRollCeremony, DiceReactionUpdated,
     ExplorationReactionPrompt, GameplayUpdated,
     CombatUpdate, TurnChanged, EntityMoved,
 ]
@@ -350,6 +379,7 @@ WS_EVENT_TYPES = frozenset({
     "ai_companions_filled", "member_kicked", "host_transferred", "character_claimed",
     "member_online", "member_offline", "typing", "error",
     "dm_thinking_start", "dm_responded", "dm_stream_beat", "dm_stream_abort", "dm_speak_turn", "room_state_updated",
+    "check_pending_ceremony", "dice_roll_ceremony", "dice_reaction_updated",
     "exploration_reaction_prompt", "gameplay_updated",
     "combat_update", "turn_changed", "entity_moved",
 })
@@ -364,6 +394,7 @@ __all__ = [
     "MemberOnline", "MemberOffline", "Typing", "WSError",
     # DM
     "DMThinkingStart", "DMResponded", "DMStreamBeat", "DMStreamAbort", "DMSpeakTurn", "RoomStateUpdated",
+    "CheckPendingCeremony", "DiceRollCeremony", "DiceReactionUpdated",
     "ExplorationReactionPrompt", "GameplayUpdated",
     # 战斗
     "CombatUpdate", "TurnChanged", "EntityMoved",

@@ -96,6 +96,8 @@ vi.mock('../../api/client', () => ({
     setCharacterController: setCharacterControllerMock,
     selectEncounterTemplate: selectEncounterTemplateMock,
     skillCheck: skillCheckMock,
+    helpCheck: vi.fn(),
+    reactToCheck: vi.fn(),
     rest:       vi.fn(),
     restHitDie: vi.fn(),
     saveCheckpoint:  vi.fn(),
@@ -148,6 +150,64 @@ function deferred() {
 
 
 describe('Adventure render smoke', () => {
+  it('共享检定在同桌玩家页面恢复、协助、结算和喝彩，不授予投骰权', async () => {
+    const check = { check_id: 'ceremony', phase: 'pending', check_type: '调查', dc: 14,
+      actor_name: '阿兰', actor_character_id: 'other-char', actor_user_id: 'other' }
+    const assist = { helper_character_name: '艾琳', reason: '为他举灯', applied_effect: 'granted_advantage' }
+    wsConnectedMock.mockReturnValue(true)
+    roomsGetMock.mockResolvedValue({ session_id: 'sess-1', is_multiplayer: true, session_revision: 10,
+      current_speaker_user_id: 'other', members: [
+        { user_id: 'me', character_id: 'char-1', display_name: '艾琳' },
+        { user_id: 'other', character_id: 'other-char', display_name: '阿兰' },
+      ] })
+    getSessionMock.mockResolvedValue({ ...sessionFixture, is_multiplayer: true, session_revision: 10,
+      game_state: { table_check_ceremony: check }, player: { id: 'char-1', name: '艾琳', hp_current: 8 } })
+    gameApi.helpCheck.mockResolvedValue({ ...check, help_assist: assist, advantage: true })
+    render(<MemoryRouter initialEntries={['/adventure/sess-1']}><Routes>
+      <Route path="/adventure/:sessionId" element={<Adventure />} />
+    </Routes></MemoryRouter>)
+    const card = within(await screen.findByLabelText('同桌检定'))
+    expect(screen.queryByText(/投掷 d20/)).toBeNull()
+    fireEvent.change(card.getByLabelText('协助理由'), { target: { value: '为他举灯' } })
+    const help = card.getByRole('button', { name: /上前协助/ })
+    await waitFor(() => expect(help).toBeEnabled())
+    fireEvent.click(help)
+    expect(await card.findByText(/艾琳 已上前协助/)).toBeVisible()
+    expect(gameApi.helpCheck).toHaveBeenCalledWith('sess-1', 'ceremony', 'char-1', '为他举灯')
+    act(() => wsEventHandlerRef.current({ type: 'check_pending_ceremony', session_revision: 11, ...check,
+      help_assist: assist, advantage: true }))
+    act(() => wsEventHandlerRef.current({ ...check, type: 'dice_roll_ceremony', session_revision: 12,
+      phase: 'resolved', help_assist: assist, d20: 18, other_roll: 3, total: 21, success: true }))
+    expect(await card.findByText(/总值 21/)).toBeVisible()
+    act(() => wsEventHandlerRef.current({ type: 'dice_reaction_updated', check_id: 'ceremony', reaction_version: 1,
+      reactions: [{ user_id: 'other', display_name: '阿兰', emote: 'applause' }] }))
+    expect(await card.findByText('阿兰 👏')).toBeVisible()
+    expect(skillCheckMock).not.toHaveBeenCalled()
+  })
+
+  it('行动者保留投骰权并在协助到达时看见优势横幅', async () => {
+    const check = { check_id: 'my-check', phase: 'pending', check_type: '调查', dc: 14,
+      actor_name: '艾琳', actor_character_id: 'char-1', actor_user_id: 'me' }
+    wsConnectedMock.mockReturnValue(true)
+    roomsGetMock.mockResolvedValue({ session_id: 'sess-1', is_multiplayer: true, session_revision: 10,
+      current_speaker_user_id: 'me', members: [{ user_id: 'me', character_id: 'char-1', display_name: '艾琳' }] })
+    getSessionMock.mockResolvedValue({ ...sessionFixture, is_multiplayer: true, session_revision: 10,
+      game_state: { table_check_ceremony: check, last_turn: { last_actor_user_id: 'me',
+        needs_check: { ...check, required: true, character_id: 'char-1' } } },
+      player: { id: 'char-1', name: '艾琳', hp_current: 8 } })
+    render(<MemoryRouter initialEntries={['/adventure/sess-1']}><Routes>
+      <Route path="/adventure/:sessionId" element={<Adventure />} />
+    </Routes></MemoryRouter>)
+    const panel = within(await screen.findByLabelText('待处理技能检定'))
+    await waitFor(() => expect(panel.getByRole('button', { name: /投掷 d20/ })).toBeEnabled())
+    act(() => wsEventHandlerRef.current({ ...check, type: 'check_pending_ceremony', session_revision: 11,
+      advantage: true, disadvantage: false,
+      help_assist: { helper_character_name: '阿兰', reason: '遮住风口', applied_effect: 'granted_advantage' } }))
+    expect(await panel.findByText(/阿兰 已上前协助/)).toHaveTextContent('已获得优势')
+    expect(panel.getByRole('button', { name: /投掷 d20/ })).toBeEnabled()
+    expect(skillCheckMock).not.toHaveBeenCalled()
+  })
+
   const mapFixture = {
     current_location_id: 'gate',
     nodes: [{ id: 'gate', name: '城门', visited: true }, { id: 'well', name: '古井', discovered: true }],

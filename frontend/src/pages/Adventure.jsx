@@ -35,6 +35,8 @@ import DiceRollerOverlay from '../components/DiceRollerOverlay'
 import PlaytestFeedbackModal from '../components/PlaytestFeedbackModal'
 import DialogueHistoryView from '../components/DialogueHistoryView'
 import { useUser } from '../hooks/useUser'
+import MultiplayerDiceCeremony from '../components/adventure/MultiplayerDiceCeremony'
+import { useTableDice } from '../hooks/useTableDice'
 import { useSkillCheck } from '../hooks/useSkillCheck'
 import { useDialogueFlow } from '../hooks/useDialogueFlow'
 import { useAdventureSession } from '../hooks/useAdventureSession'
@@ -126,6 +128,7 @@ export default function Adventure() {
   const takeoverRequest = useRef(null)
 
   const { userId: myUserId } = useUser()
+  const { ceremony, receive: onTableDice, restore: restoreTable, dismiss: dismissTable } = useTableDice(sessionId, myUserId)
   const pendingAction = useSyncExternalStore(subscribeActionRecovery,
     () => gameApi.pendingAction?.(sessionId, myUserId) || null)
   const retryableAction = useSyncExternalStore(subscribeActionRecovery,
@@ -170,6 +173,7 @@ export default function Adventure() {
   // 3. handleSessionLoaded —— 函数定义不触发 body 内部 TDZ；body 中引用的 setPendingCheck /
   //    setChoices 在调用时（loadSession async 完成）必然已初始化
   const handleSessionLoaded = (data) => {
+    restoreTable(data.game_state?.table_check_ceremony)
     const restored = getRestoredTurnState(data, myUserId)
     if (restored.clearTurnState) {
       setChoices([])
@@ -264,6 +268,7 @@ export default function Adventure() {
     player: actingCharacter,
     characters: partyCharacters,
     addLog,
+    onTableRoll: session?.is_multiplayer ? onTableDice : null,
     onLuckySpent: loadSession,
     onBardicInspirationSpent: loadSession,
   })
@@ -278,7 +283,7 @@ export default function Adventure() {
     sessionId, myUserId, room, companions,
     buildDialogueQueue, enterDialogueStage, loadSession,
     pushStreamNarrative, finalizeStream, abortStream,
-    refreshRoom, setIsLoading, setRoom, setPendingExplorationReaction,
+    refreshRoom, setIsLoading, setRoom, setPendingExplorationReaction, onTableDice, setPendingCheck,
   })
 
   const onRevisionedEvent = useCallback(event => {
@@ -560,7 +565,7 @@ export default function Adventure() {
   return (
     <main className="adventure-page" aria-label="冒险主界面">
       {report}
-      <DiceRollerOverlay />
+      <DiceRollerOverlay check={ceremony} sessionId={sessionId} myUserId={myUserId} onUpdate={onTableDice} />
       {prepareOpen && player && <PrepareSpellsModal player={player} onSave={handlePrepareSpells} onRecovered={async result => { await loadSession(); if (!result?.pending_activity) setPrepareOpen(false) }} onClose={() => setPrepareOpen(false)} />}
       {checkpointOpen && (
         <CheckpointModal
@@ -725,6 +730,11 @@ export default function Adventure() {
             </button>
           </div>
 
+          {isMultiplayerSession && ceremony && <MultiplayerDiceCeremony key={ceremony.check_id}
+            check={ceremony} sessionId={sessionId} myUserId={myUserId} room={room}
+            character={actingCharacter || player} actor={partyCharacters.find(c => c.id === ceremony.actor_character_id)}
+            disabledReason={multiplayerSyncBlocked ? actionBlockedReason : ''} onUpdate={onTableDice} onClose={dismissTable} />}
+
           <div className="adventure-v2-table-drawer" data-open={tableDrawerOpen ? 'true' : 'false'}>
             <div className="adventure-rules-strip"><RulesPanel rules={session?.game_state?.gameplay?.rules} /></div>
             <PartyControlPanel
@@ -841,7 +851,9 @@ export default function Adventure() {
             onFinishDialogue={finishPresentation}
             logs={logs}
             logsEndRef={logsEndRef}
-            pendingCheck={pendingCheck}
+            pendingCheck={pendingCheck && ceremony?.check_id === pendingCheck.check_id && ceremony?.help_assist
+              ? { ...pendingCheck, help_assist: ceremony.help_assist, advantage: ceremony.advantage, disadvantage: ceremony.disadvantage }
+              : pendingCheck}
             pendingExplorationReaction={explorationReactionRetry || pendingExplorationReaction}
             checkRolling={checkRolling}
             onDiceRoll={handleDiceRoll}

@@ -9,6 +9,8 @@ import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // The tray and its server-face adapter must share the same onscreen world module in dev.
+  optimizeDeps: { exclude: ['@3d-dice/dice-box'] },
   build: {
     // DiceBox is imported on demand when a roll starts. Its published bundle
     // embeds the physics worker, so keep app/vendor chunks split and allow the

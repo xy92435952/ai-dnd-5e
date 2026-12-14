@@ -2180,6 +2180,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/game/sessions/{session_id}/checks/{check_id}/help": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Help Check */
+        post: operations["help_check_game_sessions__session_id__checks__check_id__help_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/game/sessions/{session_id}/checks/{check_id}/react": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** React Check */
+        post: operations["react_check_game_sessions__session_id__checks__check_id__react_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/game/sessions/{session_id}/chronicle": {
         parameters: {
             query?: never;
@@ -4264,6 +4298,37 @@ export interface components {
             };
         } & {
             [key: string]: unknown;
+        };
+        /** CheckHelpAssist */
+        CheckHelpAssist: {
+            /**
+             * Applied Effect
+             * @enum {string}
+             */
+            applied_effect: "granted_advantage" | "canceled_disadvantage";
+            /** Helper Character Id */
+            helper_character_id: string;
+            /** Helper Character Name */
+            helper_character_name: string;
+            /** Helper User Id */
+            helper_user_id: string;
+            /** Reason */
+            reason: string;
+        };
+        /** CheckHelpRequest */
+        CheckHelpRequest: {
+            /** Helper Character Id */
+            helper_character_id?: string | null;
+            /** Reason */
+            reason: string;
+        };
+        /** CheckReactionRequest */
+        CheckReactionRequest: {
+            /**
+             * Emote
+             * @enum {string}
+             */
+            emote: "nat_fire" | "applause" | "gasp" | "skull";
         };
         /** ChronicleCommemorateRequest */
         ChronicleCommemorateRequest: {
@@ -8801,6 +8866,10 @@ export interface components {
          * @description 对应 services.dnd_rules.roll_skill_check 的返回。
          */
         SkillCheckResult: {
+            /** Actor Name */
+            actor_name?: string | null;
+            /** Actor User Id */
+            actor_user_id?: string | null;
             /**
              * Advantage
              * @default false
@@ -8810,6 +8879,13 @@ export interface components {
             character_id?: string | null;
             /** Check Id */
             check_id?: string | null;
+            /** Check Type */
+            check_type?: string | null;
+            /**
+             * Critical Outcomes
+             * @default false
+             */
+            critical_outcomes: boolean;
             /** D20 */
             d20: number;
             /**
@@ -8817,6 +8893,7 @@ export interface components {
              * @default false
              */
             disadvantage: boolean;
+            help_assist?: components["schemas"]["CheckHelpAssist"] | null;
             /** Modifier */
             modifier: number;
             /** Other Roll */
@@ -9364,6 +9441,56 @@ export interface components {
             text: string;
             /** Voice */
             voice?: string | null;
+        };
+        /** TableCheckCeremony */
+        TableCheckCeremony: {
+            /** Actor Character Id */
+            actor_character_id: string;
+            /** Actor Name */
+            actor_name: string;
+            /** Actor User Id */
+            actor_user_id: string;
+            /** Advantage */
+            advantage: boolean;
+            /** Check Id */
+            check_id: string;
+            /** Check Type */
+            check_type: string;
+            /** Context */
+            context: string;
+            /** Dc */
+            dc: number;
+            /** Disadvantage */
+            disadvantage: boolean;
+            help_assist?: components["schemas"]["CheckHelpAssist"] | null;
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "pending" | "resolved" | "completed";
+            /**
+             * Reaction Version
+             * @default 0
+             */
+            reaction_version: number;
+            /** Reactions */
+            reactions?: components["schemas"]["TableDiceReaction"][];
+            /** Result */
+            result?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** TableDiceReaction */
+        TableDiceReaction: {
+            /** Display Name */
+            display_name: string;
+            /**
+             * Emote
+             * @enum {string}
+             */
+            emote: "nat_fire" | "applause" | "gasp" | "skull";
+            /** User Id */
+            user_id: string;
         };
         /** TactileSearch */
         TactileSearch: {
@@ -14000,6 +14127,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    help_check_game_sessions__session_id__checks__check_id__help_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                check_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckHelpRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableCheckCeremony"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    react_check_game_sessions__session_id__checks__check_id__react_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                check_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckReactionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableCheckCeremony"];
                 };
             };
             /** @description Validation Error */

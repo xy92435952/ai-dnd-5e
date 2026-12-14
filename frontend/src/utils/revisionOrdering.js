@@ -14,6 +14,8 @@ const SESSION_EVENT_TYPES = new Set([
   'room_state_updated',
   'exploration_reaction_prompt',
   'gameplay_updated',
+  'check_pending_ceremony',
+  'dice_roll_ceremony',
 ])
 
 const COMBAT_EVENT_TYPES = new Set([

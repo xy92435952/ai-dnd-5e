@@ -53,12 +53,25 @@ export function useDialogueWsSync({
   setIsLoading,
   setRoom,
   setPendingExplorationReaction,
+  onTableDice,
+  setPendingCheck,
 }) {
   const draft = useRef(null)
   const closedStream = useRef(null)
   const remoteThinking = useRef(null)
   return useCallback((event) => {
     switch (event.type) {
+      case 'check_pending_ceremony':
+      case 'dice_roll_ceremony':
+      case 'dice_reaction_updated':
+        onTableDice?.(event)
+        if (event.type === 'check_pending_ceremony' && event.actor_user_id === myUserId && event.help_assist) {
+          setPendingCheck?.(prev => prev?.check_id === event.check_id && prev.phase !== 'resolved'
+            ? { ...prev, advantage: event.advantage, disadvantage: event.disadvantage, help_assist: event.help_assist }
+            : prev)
+        }
+        break
+
       case 'dm_thinking_start':
         // 别的玩家提交行动 → 我方同步显示"DM 思考中"
         if (event.by_user_id && event.by_user_id !== myUserId) {
@@ -204,5 +217,7 @@ export function useDialogueWsSync({
     setIsLoading,
     setRoom,
     setPendingExplorationReaction,
+    onTableDice,
+    setPendingCheck,
   ])
 }
