@@ -145,6 +145,9 @@
 | `P2-M1` | `P2-M1` 试玩闭环与极速破冰 | 局内一键「回合黑匣子反馈」+《极乐迪斯科》式 60 秒灵魂三问/一句话权威极速建卡与一键开团 | Codex (`dnd`) | Antigravity | **Done (`38153a21`, Audited & Merged)** |
 | `P2-M2` | `P2-M2` 探索空间迷雾与怀表 | 服务端严格掩码「战争迷雾羊皮纸地城图」（中文化 + 图钉 + 一键移动）+「黄铜危机怀表」 | Codex (`dnd`) | Antigravity | **Done (`379479bf`, Audited & Merged)** |
 | `P2-M3` | `P2-M3` 多人同屏骰盘与协助 | 原版 3D 骰盘多人同屏仪式 + 桌边快捷喝彩反应 + 5e 队友抢先「协助检定（Help 给优势）」 | Codex (`dnd`) | Antigravity | **Done (`55e4c300`, Audited & Merged)** |
+| `P3-M1` | `P3-M1` 3D 预制棋子批量实装 | 全 13 职业 + 高频 NPC/怪物 26+ 分关节 3D 微缩雕像预设库 + 战斗沙盘无缝混排/立牌回退切换 | Codex (`dnd`) | Antigravity | **Dispatched** |
+| `P3-M2` | `P3-M2` 自定义 `.GLB` 上传与联机同步 | `MiniatureAsset` 后端二进制 GLB 2.0 严校验与存储 + 建卡/角色卡 3D 转盘涂装持久化 + 多人同桌共享 | Codex (`dnd`) | Antigravity | **Planned** |
+| `P3-M3` | `P3-M3` 零配置场景框景与统一收尾 | 按环境标签自动生成沙盘边缘框景（上传模组零负担）+ 原型与正式引擎去重收拢 + 全栈验收合流 `main` | Codex (`dnd`) | Antigravity | **Planned** |
 
 ---
 
@@ -231,3 +234,56 @@
    - 多人模式下当公开/小队可见检定挂起（`phase == "pending"`）时，向可见成员广播 `CheckPendingCeremony`：主检定玩家掷骰前，同场景在场（`present_in_scene`）且未失能的其他真人队友可提交一句扮演协助理由（如“我帮他撬住门缝”）调用协助端点；服务端权威校验同场、非本人、未失能且未重复协助后，将该 `CheckResolution.advantage` 升级为优势（若原为劣势则按 5e 规则抵消为平掷），写入协助记录并实时广播。
 2. **原版 `@3d-dice/dice-box` 多人同屏掷骰仪式 & 桌边喝彩反应 (`DiceRollCeremony` & `TableReaction`)**：
    - 严格保留现有原版 3D 物理骰盘视觉，当 `/game/skill-check` 结算时，按 `record.visibility` 向所有有权看见该检定的房间成员广播服务端权威点数（`d20` / `other_roll` / 修正值 / 大成功或大失败），全桌同屏飞出 3D 骰子；同时提供轻量非阻塞桌边快捷反应（如 `🔥 天命！` / `👏 漂亮` / `😱 悬了` / `💀 完蛋`）实时浮现，私密检定严格仅向可见者投递，零隐私泄漏。
+
+---
+
+## 六、Phase 3 工程规格：3D 微缩棋子预制库、自定义 `.GLB` 上传与零配置场景氛围（`P3-M1` ~ `P3-M3`）
+
+> **启用日期**：2026-12-15（经 `proto/3d-miniature-demo` `b7ac0f22` 原型验证视觉成效后正式转入主线批量实装；大模型生成 3D 棋子能力与 TTS 密钥选型继续保持预留/暂缓，优先完成预制库、用户 `.GLB` 上传与联机同步）
+
+### Epic `P3-M1`：全职业与高频怪物 3D 预制棋子批量实装 & 战斗沙盘无缝混排
+
+#### 设计目标
+将 `proto/3d-miniature-demo` 验证通过的合批程序化雕塑、微粒水洗着色器（patina）与 `createDioramaBase` 底座能力正式产品化：一次性批量覆蓋全 13 职业、关键 NPC 与高频怪物家族（26+ 尊独立关节造型雕像），无缝嵌入正式战斗沙盘 `DioramaBattlefield`，同时为未映射奇异生物保留 2.5D 亚克力立牌自动回退，并提供一键切换开关。
+
+#### 工程契约（分支：`feat/p3-m1-miniature-presets`）
+1. **共享铸造底座抽离与生产化 (`frontend/src/utils/miniatureAtelier.js` & `frontend/src/utils/dioramaSculptedMiniatures.js`)**：
+   - 将程序化铸造原语与 `mergeBufferGeometries` + `patina` 着色器升格至 `frontend/src/utils/miniatureAtelier.js`。
+   - 将 `dioramaSculptedMiniatures.js` 扩充至 **26+ 尊分关节（`legs / torso / head / weaponArm / offArm / cloak`）3D 雕像模板**：
+     - **全 13 玩家职业**：`paladin`、`fighter`、`barbarian`、`rogue`、`ranger`、`monk`、`cleric`、`druid`、`bard`、`wizard`、`sorcerer`、`warlock`、`artificer`。
+     - **常见 NPC 与高频怪物家族**：`keeper`、`guard`、`civilian`、`goblin`、`orc`、`ogre`、`skeleton`、`zombie`、`ghost`、`wolf`、`spider`、`cultist`、`mimic`、`owlbear`。
+2. **语义自动映射与混排回退 (`frontend/src/utils/miniaturePresetResolver.js`)**：
+   - `resolveMiniatureSpec(entity, { mode })` 支持 `'hybrid'`（优先 3D · 奇异生物自动 2.5D 立牌，默认）、`'mixed'`（我方 3D · 敌方 2.5D 立牌）与 `'standee'`（全员 2.5D 立牌）。
+   - 依 `entity.miniature` → `portrait.asset_id` → `char_class` → `type/creature_type` → `name/true_name` 精确解析预设，未命中预设时干净回退 `format: 'card'`。
+3. **正式战斗沙盘接入与零回归保护 (`dioramaMiniatures.js`, `dioramaSceneEngine.js`, `combatSceneViewModel.js`, `combatRendererMode.js`, `CombatStage.jsx`)**：
+   - 在 `combatRendererMode.js` 持久化 `combat_miniature_mode`，在 `CombatStage.jsx` 工具栏（仅 2.5D/3D 沙盘激活时可见）提供切换组：`全/优先 3D` / `混排` / `仅立牌`。
+   - 3D 棋子完整继承既有 `createDioramaBase` 血量弧、回合符文、专注环、停战环、受击闪烁/震动与 `82°` 击倒倾斜，并具备真实战术朝向转向（`facingYaw`）、呼吸与攻击前扑挥击动画；当单测传入无 WebGL 上下文的 mock 渲染器时必须安全跳过 `RoomEnvironment` PMREM 与 `GLTFLoader`，确保既有 `DioramaBattlefield.test.jsx` 100% 绿灯。
+
+---
+
+### Epic `P3-M2`：玩家自定义 `.GLB` 上传、桌面涂装持久化与联机同桌同步
+
+#### 工程契约（分支：`feat/p3-m2-custom-glb-miniatures`）
+1. **数据库与迁移 (`backend/models/miniature_asset.py`, `backend/models/character.py`, `backend/alembic/versions/20261215_0013_miniature_assets.py`)**：
+   - 新增独立表 `miniature_assets`（`id`, `user_id`, `label`, `byte_size`, `triangle_count`, `glb_data`, `created_at`）及 `Character.miniature`（可空 JSON，向后兼容旧角色与 `create_all`）。
+2. **后端严格二进制 GLB 2.0 校验与安全端点 (`backend/services/miniature_asset_service.py`, `backend/api/character_miniatures.py`)**：
+   - 后端纯 Python 严格校验证书/头魔数（`0x46546C67`）、版本 `2`、字节长度 `<= 8 MB`、JSON 块合法 UTF-8、禁止 `buffers`/`images` 外链 `uri`、禁止 `draco`/`meshopt`/`basisu` 压缩扩展、校验 `meshes` 非空与三角面数 `<= 400,000`。
+   - 挂载 `/characters/miniatures/library`、`POST /characters/miniatures/upload`、`GET /characters/miniatures/{asset_id}`（仅限本人或与使用该模型的角色处于同一 `Session` 的成员访问，响应强制 `Content-Type: model/gltf-binary` 与 `X-Content-Type-Options: nosniff` + `Content-Disposition: attachment`）、`DELETE /characters/miniatures/{asset_id}`（若正在被角色引用返回 `409`）。
+3. **外观 Schema 与向后兼容投影 (`schemas/character_appearance.py`, `services/character_appearance_service.py`, `api/character_art.py`)**：
+   - 新增 `CharacterMiniature`（`source: 'auto' | 'preset' | 'upload' | 'standee'`, `preset_id`, `asset_id`, `finish: 'paint' | 'brass' | 'basalt' | 'ivory'`, `scale: 0.6..1.6`, `facing_deg: -180..180`），接入 `CreateCharacterRequest`、`AppearanceUpdate`、`appearance_fields` 与 `entity_snapshot` / `char_brief` / `serialize_character` / `room_member_service`。
+   - `PATCH /characters/{id}/appearance` 省略 `miniature` 字段时保留既有 `miniature`（防止旧客户端误覆盖并保证现有立绘测试 100% 通过），更新时校验所有权、递增 `appearance_revision` 并广播 `GameplayUpdated(reason='character_appearance')`。
+4. **前端角色铸造器与联机同步 (`CharacterMiniatureEditor.jsx`, `CharacterAppearanceEditor.jsx`, `dioramaSceneEngine.js`, `Combat.jsx`)**：
+   - 在建卡页与角色卡详情页提供 3D 棋子面板（支持选内置预设、4 种桌面涂装、大小/朝向调节、上传本地 `.glb`、从个人 `.glb` 库选用或删除、以及一键导出 `.glb`；无 WebGL 环境降级为清晰状态卡片不崩溃）。
+   - 战斗沙盘自动携带鉴权拉取队友已挂载 `.glb` 二进制流并缓存，按预设骨架先行占位再无缝热替为 `Box3` 自动贴合底座的 `.glb` 模型，并在销毁时完整 `dispose()` 释放纹理与几何体显存。
+
+---
+
+### Epic `P3-M3`：用户自上传模组零配置 3D 边缘框景 & 原型去重收尾
+
+#### 工程契约（分支：`feat/p3-m3-scenery-and-polish`）
+1. **零配置自动环境边缘框景 (`dioramaTerrain.js`, `dioramaSceneEngine.js`, `CombatStage.jsx`)**：
+   - 保持 `combat_prop_service.py` 自动按主题摆放 5 类可交互道具与规则判定不变，绝不增加上传模组用户的手工坐标配置负担。
+   - 在 `dioramaTerrain.js` 中按战场主题与环境标签（`harbor` / `mine` / `underground` / `forest` / `tavern` / `ruins` / `dungeon`）在棋盘底座外缘（不占战斗格、不遮挡视线与点击）自动生成轻量氛围饰件（如系缆铜桩、矿井晶簇枕木、林地断木巨石、酒馆木桶角灯、遗迹残柱），让任意 TXT/PDF/Markdown 上传模组开战即得微缩氛围。
+2. **代码去重与全栈验收合流**：
+   - 统一 `/prototype/miniatures` 展厅与正式战斗共用同一套 `utils/` 模块，零重复雕塑/工具代码。
+   - 同步 `backend/openapi.json` 与 `frontend/src/types/api.d.ts`，完成全套后端 `pytest`、全套前端 `Vitest`、`ESLint --max-warnings 0`、`Vite build` 与实机 WebGL 渲染巡检后合入 `main`。
