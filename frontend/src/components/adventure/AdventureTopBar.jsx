@@ -117,7 +117,7 @@ export default function AdventureTopBar({
         {player && (
           <TopBarButton
             label="Open character sheet"
-            title="Open your character sheet."
+            title="打开角色卡，查看属性或更换战斗棋子"
             onClick={onOpenCharacter}
           >
             ⚜ 角色

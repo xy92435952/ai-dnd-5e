@@ -8,14 +8,20 @@ const STANDEE_FALLEN_STATES = new Set(['dead', 'dying', 'stable', 'unconscious']
 
 export function disposeDioramaObject(group) {
   const resources = new Set()
+  function collect(material) {
+    if (!material || resources.has(material)) return
+    resources.add(material)
+    for (const value of Object.values(material)) {
+      if (value?.isTexture || value?.isWebGLRenderTarget) resources.add(value)
+    }
+  }
   group.traverse(object => {
     if (object.geometry) resources.add(object.geometry)
-    const materials = Array.isArray(object.material) ? object.material : [object.material]
-    for (const material of materials.filter(Boolean)) {
-      resources.add(material)
-      for (const value of Object.values(material)) {
-        if (value?.isTexture || value?.isWebGLRenderTarget) resources.add(value)
-      }
+    if (Array.isArray(object.material)) object.material.forEach(collect)
+    else collect(object.material)
+    if (object.userData.unusedMaterials) {
+      object.userData.unusedMaterials.forEach(collect)
+      delete object.userData.unusedMaterials
     }
   })
   for (const resource of resources) resource.dispose()

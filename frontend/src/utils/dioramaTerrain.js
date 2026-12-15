@@ -1,4 +1,8 @@
 import * as THREE from 'three'
+import { dioramaColor, standard } from './dioramaMaterials'
+import { castRim, sceneryKind } from './dioramaScenery'
+
+export { dioramaColor }
 
 export const DIORAMA_THEMES = {
   dungeon: { stone: '#41545b', side: '#273943', wall: '#56636a', wood: '#1b1720', brass: '#a47c45',
@@ -15,16 +19,6 @@ const LAYER_COLORS = {
   hazard: '#db6641',
   objective: '#f3c773',
   drop: '#cc9a54',
-}
-
-export function dioramaColor(value) {
-  const color = new THREE.Color(value)
-  return THREE.ColorManagement.legacyMode ? color.convertSRGBToLinear() : color
-}
-
-function standard(color, { emissive, ...options } = {}) {
-  return new THREE.MeshStandardMaterial({ color: color?.isColor ? color : dioramaColor(color), roughness: .89,
-    ...options, ...(emissive ? { emissive: dioramaColor(emissive) } : {}) })
 }
 
 function stoneGrain(theme) {
@@ -87,13 +81,16 @@ function addPlinth(board, scene, palette, baseY) {
     block(board, 'brass-table-rim', brass, [w + 1, .06, .058], [x, baseY - .095, z + sign * (h + .946) / 2])
     block(board, 'brass-table-rim', brass, [.058, .06, h + .88], [x + sign * (w + .946) / 2, baseY - .095, z])
   }
-  const bolt = standard('#dfbb76', { roughness: .33, metalness: .6 })
-  for (const dx of [-1, 1]) {
-    for (const dz of [-1, 1]) {
-      addDioramaMesh(board, 'plinth-corner-rivet', new THREE.CylinderGeometry(.068, .085, .022, 8),
-        bolt, x + dx * (w + .23) / 2, baseY + .01, z + dz * (h + .23) / 2)
-    }
-  }
+}
+
+export function addPerimeterScenery(board, scene, palette, theme, environment, floorY) {
+  const { viewWidth, viewHeight, cam } = scene
+  const frame = new THREE.Group()
+  frame.name = 'perimeter-scenery'
+  frame.userData.kind = sceneryKind(theme, environment)
+  frame.position.set(cam.x0 + (viewWidth - 1) / 2, floorY, cam.y0 + (viewHeight - 1) / 2)
+  castRim(frame, viewWidth, viewHeight, frame.userData.kind, palette)
+  board.add(frame)
 }
 
 function addRampart(cellGroup, type, palette) {
@@ -226,20 +223,22 @@ function addDioramaProp(tile, cell, animated) {
   tile.add(group)
 }
 
-export function buildDioramaTerrain(scene, theme) {
+export function buildDioramaTerrain(scene, theme, { environment } = {}) {
   const board = new THREE.Group()
   const palette = DIORAMA_THEMES[theme] || DIORAMA_THEMES.dungeon
   board.name = 'terrain-table'
   board.userData.theme = DIORAMA_THEMES[theme] ? theme : 'dungeon'
   const floorY = Math.min(0, ...scene.cells.map(cell => cell.surfaceY)) - .17
   addPlinth(board, scene, palette, floorY)
+  addPerimeterScenery(board, scene, palette, board.userData.theme, environment, floorY)
   const animated = []
   const grain = scene.cells.length ? stoneGrain(board.userData.theme) : null
   const tileMaterials = Array.from({ length: 5 }, (_, index) => {
     const top = dioramaColor(palette.stone).multiplyScalar(.81 + index * .089)
     return standard(top, { map: grain })
   })
-  const stoneSides = standard(palette.side)
+  const stoneSides = scene.cells.length ? standard(palette.side) : null
+  const unused = new Set(tileMaterials)
   for (const cell of scene.cells) {
     const tile = new THREE.Group()
     tile.name = 'terrain-cell'
@@ -250,12 +249,12 @@ export function buildDioramaTerrain(scene, theme) {
     const base = block(tile, 'solid-stone-tile', stoneSides, [.958, height, .958], [0, -height / 2, 0])
     base.castShadow = height > .30
     const tone = tileMaterials[Math.abs(cell.x * 13 + cell.y * 31) % tileMaterials.length]
+    unused.delete(tone)
     block(tile, 'stone-surface', tone, [.956, .034, .956], [0, -.012, 0])
     addTerrainDecoration(tile, cell, palette, board.userData.theme, animated)
     if (cell.prop) addDioramaProp(tile, cell, animated)
   }
   // All materials, including a shade unused by a small viewport, belong to the board.
-  board.userData.unusedMaterials = tileMaterials.filter(shade => !board.children.some(tile =>
-    tile.children.some(mesh => mesh.material === shade)))
+  board.userData.unusedMaterials = [...unused]
   return { board, animated }
 }

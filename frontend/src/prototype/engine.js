@@ -1,13 +1,14 @@
 import * as T from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { animateSculpt, createSculptedBattleMiniature, studioEnvironment, updateSculptAppearance } from '../utils/miniatureCasting'
+import { prepareDioramaRenderer } from '../utils/dioramaRenderer'
 import { addVolume } from '../utils/dioramaSceneEngine'
 import { dioramaColor } from '../utils/dioramaTerrain'
 import { animateDioramaMiniature, createDioramaMiniature, disposeDioramaObject,
   updateDioramaMiniature } from '../utils/dioramaMiniatures'
 import { detectWebGlTier } from '../utils/combatRendererMode'
 import { stageLayout, scenery } from './stages'
-import { createTurntable } from './turntable'
+import { createTurntable } from '../utils/miniatureTurntable'
 import { disposeModel } from '../utils/miniatureModels'
 
 const radians = T.MathUtils.degToRad
@@ -127,13 +128,10 @@ export function startFoundry(canvas, callbacks, preview) {
   if (tier === 'none') throw new Error('浏览器未提供 WebGL，无法打开立体沙盘')
   const hardware = tier === 'hardware'
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' })
-  renderer.outputEncoding = T.sRGBEncoding
-  renderer.toneMapping = T.ACESFilmicToneMapping
-  renderer.toneMappingExposure = .787
+  const disposeRenderer = prepareDioramaRenderer(renderer, Math.min(devicePixelRatio || 1, hardware ? 2 : 1.25), .787)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
   renderer.shadowMap.autoUpdate = false
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, hardware ? 2 : 1.25))
   const scene = new T.Scene()
   const env = studioEnvironment(renderer, scene)
   const camera = new T.PerspectiveCamera(32, 1, .065, 88)
@@ -384,7 +382,7 @@ export function startFoundry(canvas, callbacks, preview) {
       lights.key.shadow.dispose()
       env?.dispose()
       disposeDioramaObject(scene)
-      renderer.dispose()
+      disposeRenderer()
     },
   }
 }

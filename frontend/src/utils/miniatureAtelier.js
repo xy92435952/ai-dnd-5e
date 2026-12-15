@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { mergeBufferGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { dioramaColor } from './dioramaTerrain'
+import { dioramaColor } from './dioramaMaterials'
 
 export const brass = '#d99b45', gilt = '#ffda88', iron = '#293442', slate = '#53697c'
 export const leather = '#5c3225', ink = '#16172a', ivory = '#e4d2a6', silver = '#b3c7d6'

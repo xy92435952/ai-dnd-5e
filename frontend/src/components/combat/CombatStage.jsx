@@ -14,6 +14,7 @@ const DioramaBattlefield = lazy(() => import('./DioramaBattlefield'))
 export default function CombatStage({
   sessionId,
   theme = 'dungeon',
+  environment,
   encounterResult,
   feedback,
   viewWidth,
@@ -185,7 +186,7 @@ export default function CombatStage({
         onSelectProp={onSelectProp}
         renderer={renderDiorama ? DioramaBattlefield : undefined}
         rendererProps={renderDiorama ? {
-          theme, resetViewKey, webGlTier, rendererFactory: dioramaRendererFactory, artwork: dioramaArtwork, onUnavailable: onWebGlFailure,
+          theme, environment, resetViewKey, webGlTier, rendererFactory: dioramaRendererFactory, artwork: dioramaArtwork, onUnavailable: onWebGlFailure,
         } : undefined}
         previewMovement
         jumpMode={jumpMode}

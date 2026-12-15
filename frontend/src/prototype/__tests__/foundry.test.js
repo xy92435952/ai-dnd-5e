@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import * as T from 'three'
-import { createTurntable } from '../turntable'
+import { createTurntable } from '../../utils/miniatureTurntable'
 import { cast, stageLayout, stages } from '../stages'
 import { applyFinish, bakeModel, disposeModel, fitMiniature, inspectGlb, readModel, MAX_GLB_BYTES } from '../../utils/miniatureModels'
 import { animateSculpt } from '../../utils/miniatureCasting'

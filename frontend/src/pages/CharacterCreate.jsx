@@ -604,7 +604,7 @@ export default function CharacterCreate() {
 
         {/* 右侧实时英雄预览 */}
         {form.char_class && (
-          <aside className="hero-preview" aria-label={`英雄预览：${form.name || '未命名英雄'}`}>
+          <aside className="hero-preview" title="在第一章的「棋子铸造工坊」选择战斗棋子与涂装" aria-label={`英雄预览：${form.name || '未命名英雄'}`}>
             <EntityMedallion entity={form} size="md" />
             <div>
               <div className="name">{form.name || '未命名英雄'}</div>

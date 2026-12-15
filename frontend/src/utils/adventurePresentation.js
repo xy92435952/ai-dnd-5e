@@ -18,11 +18,33 @@ function inferEnvironment(location) {
   return null
 }
 
+function currentNode(graph) {
+  const current = graph?.current_location_id
+  if (!Array.isArray(graph?.nodes)) return null
+  return graph.nodes.find(node => node && (current == null
+    ? node.fog_state === 'current'
+    : node.id != null && String(node.id) === String(current)))
+}
+
+// No inference from free text or adjacent locations. Only the server's public
+// projection of the party's current location may override the combat theme.
+export function publicBattleEnvironment(session) {
+  const state = session?.game_state
+  const visual = session?.scene_visual ?? state?.scene_visual
+  if (typeof visual?.environment === 'string') return visual.environment
+  const graph = state?.location_graph ?? session?.exploration_map ?? state?.exploration_map
+  const node = currentNode(graph) ?? graph?.current_location
+  if (!node || node.hidden || node.secret || node.visibility?.scope === 'dm') return undefined
+  if (node.fog_state && node.fog_state !== 'current') return undefined
+  if (graph.current_location_id != null && String(graph.current_location_id) !== String(node.id)) return undefined
+  const tag = node.visual?.environment ?? node.environment
+  return typeof tag === 'string' ? tag : undefined
+}
+
 // Use only the current public location label, never descriptions, quests,
 // nearby graph nodes, or module text that might contain unrevealed facts.
 export function getAdventureSceneArt(scene = {}, currentScene = '', graph = null) {
-  const node = graph?.current_location_id && Array.isArray(graph.nodes)
-    ? graph.nodes.find(item => item && String(item.id) === String(graph.current_location_id)) : null
+  const node = currentNode(graph)
   const location = String(scene?.location || node?.name || currentScene || '').trim()
   // An action can briefly update scene_vibe before a refreshed graph arrives.
   // Do not carry the previous scene's author override into that interval.

@@ -40,7 +40,7 @@ describe('AdventureTopBar', () => {
     expect(history).toHaveClass('adventure-topbar-button', 'arcane')
     expect(history).toHaveAttribute('title', 'Review recent dialogue.')
     expect(journal).toHaveAttribute('title', 'Open the generated adventure journal.')
-    expect(character).toHaveAttribute('title', 'Open your character sheet.')
+    expect(character).toHaveAttribute('title', '打开角色卡，查看属性或更换战斗棋子')
 
     fireEvent.click(home)
     fireEvent.click(history)

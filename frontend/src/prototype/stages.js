@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { atelier, brass, gilt, group, iron, leather, slate } from '../utils/miniatureAtelier'
-import { buildDioramaTerrain, dioramaColor } from '../utils/dioramaTerrain'
+import { buildDioramaTerrain } from '../utils/dioramaTerrain'
+import { dioramaColor, lanternGlass } from '../utils/dioramaMaterials'
 import { TABLETOP_HEIGHT_PER_FOOT } from '../utils/combatSceneViewModel'
 
 // Public dioramas based on The Last Beacon and the Module Studio 灰灯矿井 example.
@@ -63,13 +64,8 @@ export function stageLayout(stage, triggered = []) {
 }
 
 const stone = '#6b7e83', dark = '#30434e', roof = '#2c5860', wood = '#885233'
-function lightPaint() {
-  return new T.MeshStandardMaterial({ color: dioramaColor('#ffe592'), emissive: dioramaColor('#ff700e'), emissiveIntensity: 1.85 })
-}
-
-function lighthouse(a, p) {
+function lighthouse(a, p, glow) {
   const tower = group(p, '旧灯塔', .777, .56, .06)
-  const glow = lightPaint()
   a.cylinder(tower, dark, 0, .082, 0, .783, .891, .154, 24)
   a.cylinder(tower, stone, 0, .835, 0, .554, .778, 1.48, 24)
   for (let k = 0; k < 7; k++) {
@@ -118,17 +114,6 @@ function lighthouse(a, p) {
 }
 
 function pier(a, p) {
-  const place = (x, z) => {
-    a.cylinder(p, wood, x, .108, z, .11, .126, .58, 10)
-    for (const y of [.078, .143, .329]) a.hoop(p, y > .25 ? brass : iron, x, y, z, .118, .016)
-    a.orb(p, brass, x, .399, z, .057, .019, .057)
-  }
-  for (const [x1, z1, x2, z2] of [[-.467, 4.525, .98, 4.525], [.98, 4.525, 2.25, 4.525],
-    [4.73, 4.525, 6.521, 4.525], [-.467, 4.525, -.467, 3.043], [6.521, 4.525, 6.521, 3.119]]) {
-    a.cord(p, '#b08858', [[x1, .297, z1], [(x1 + x2) / 2, .113, (z1 + z2) / 2], [x2, .297, z2]], .023)
-  }
-  for (const x of [-.467, .98, 2.25, 4.73, 6.521]) place(x, 4.525)
-  for (const x of [-.467, 6.521]) place(x, 3.083)
   for (let i = 0; i < 14; i++) {
     a.box(p, i % 3 ? wood : leather, i * .5 - .25, .005, 4, .484, .023, .943)
     for (const z of [3.633, 4.374]) a.cylinder(p, iron, i * .5 - .25, .021, z, .025, .027, .009, 8)
@@ -195,8 +180,9 @@ function glowTexture(doc) {
 }
 
 export function scenery(stage, layout, doc) {
-  const { board, animated } = buildDioramaTerrain(layout, stage.theme)
+  const { board, animated } = buildDioramaTerrain(layout, stage.theme, { environment: stage.environment })
   const a = atelier(), extras = group(board, '场景细节')
+  const glass = lanternGlass()
   const mine = stage.id === 'mine'
   const hanging = layout.props.some(prop => prop.kind === 'chandelier' && prop.state === 'intact')
   if (mine) {
@@ -204,34 +190,24 @@ export function scenery(stage, layout, doc) {
     a.box(extras, wood, 2, 2.624, .789, .166, .16, 1.02)
     if (hanging) {
       for (let i = 0; i < 8; i++) a.hoop(extras, brass, 2, 2.17 + .054 * i, 1, .049, .014, false).rotation.y = i % 2 ? 1.3 : 0
-      for (let i = 0; i < 5; i++) a.orb(extras, lightPaint(), 2 + .24 * Math.cos(i * Math.PI * .4), 2.223, 1 + .24 * Math.sin(i * Math.PI * .4), .037, .079, .037)
+      for (let i = 0; i < 5; i++) a.orb(extras, glass, 2 + .24 * Math.cos(i * Math.PI * .4), 2.223, 1 + .24 * Math.sin(i * Math.PI * .4), .037, .079, .037)
     }
     const seal = group(extras, '封印', 4, .939, 1)
-    const glyph = lightPaint()
+    const glyph = glass
     a.hoop(seal, glyph, 0, 0, 0, .399, .016)
     for (let i = 0; i < 6; i++) {
       const t = i * Math.PI / 3
       a.rod(seal, glyph, [.36 * Math.cos(t), 0, .36 * Math.sin(t)], [.36 * Math.cos(t + 2.094), 0, .36 * Math.sin(t + 2.094)], .012)
     }
   } else {
-    lighthouse(a, extras)
+    lighthouse(a, extras, glass)
     pier(a, extras)
-  }
-  for (const x of [-.686, 6.686]) for (const z of [-.683, 4.683]) {
-    a.box(extras, brass, x, -.36, z, .467, .48, .441)
-    a.box(extras, iron, x, -.121, z, .36, .039, .339)
-    a.cylinder(extras, gilt, x, -.089, z, .103, .139, .047, 8)
-  }
-  for (const z of [-.876, 4.876]) {
-    a.box(extras, brass, 3, -.161, z, 7.55, .05, .054)
-    a.box(extras, leather, 3, -.294, z, 7.503, .245, .203)
-    for (let i = 0; i < 29; i++) a.box(extras, gilt, i * .25 - .5, -.249, z * 1.022, .016, i % 4 ? .069 : .126, .028)
   }
   for (const x of [-.21, 6.214]) {
     const z = mine ? .626 : .776
     a.cylinder(extras, iron, x, 1.217, z, .071, .117, 1.384, 8)
     a.cylinder(extras, brass, x, 1.712, z, .184, .11, .173, 8)
-    a.cylinder(extras, lightPaint(), x, 1.921, z, .121, .122, .243, 8)
+    a.cylinder(extras, glass, x, 1.921, z, .121, .122, .243, 8)
     a.cylinder(extras, iron, x, 2.11, z, .024, .217, .156, 8)
     for (const s of [-1, 1]) a.cylinder(extras, iron, x + s * .105, 1.922, z, .014, .014, .272, 8)
   }
@@ -279,7 +255,7 @@ export function scenery(stage, layout, doc) {
       const ember = group(node, '炭火')
       a.cylinder(ember, brass, 0, .167, 0, .114, .132, .125)
       a.hoop(ember, brass, 0, .391, 0, .282, .021)
-      const flame = lightPaint()
+      const flame = glass
       for (let i = 0; i < 7; i++) {
         const x = .126 * Math.sin(i * .91), z = .126 * Math.cos(i * .91)
         a.drape(ember, flame, [[.37, .089, .07, x, z], [.476, .073, .059, x, z], [.531, .043, .036, x + .019, z], [.649 + Math.cos(i * 3) * .091, .001, .002, x - .039, z]], 0, 0, 11)

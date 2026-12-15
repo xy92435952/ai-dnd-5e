@@ -173,7 +173,7 @@ export default function MiniaturePrototype() {
     onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setDrag(false) }}
     onDrop={e => { e.preventDefault(); setDrag(false); upload(e.dataTransfer.files[0]) }}>
     <header className="mf-top">
-      <div className="mf-brand"><Icon id="forge" size={36}/><div>微缩铸造坊<small>MINIATURE FOUNDRY</small></div></div>
+      <div className="mf-brand"><Icon id="forge" size={36}/><div>微缩铸造展厅<small>MINIATURE FOUNDRY</small></div></div>
       <nav aria-label="切换模组舞台">{stages.map(s =>
         <button key={s.id} disabled={busy} aria-pressed={s === stage} onClick={() => { if (stage !== s) switchStage(s) }}>
           <Icon id={s === stages[0] ? 'beacon' : 'mine'} size={20}/>{s.name}
@@ -282,7 +282,7 @@ export default function MiniaturePrototype() {
       <button aria-label="关闭说明" onClick={() => guide.current.close()}><Icon id="close"/></button>
       <h2>微缩沙盘操作说明</h2>
       <p>拖动环视，滚轮或双指缩放。选择棋子后点击空地移动，打开「棋子特写」可查看涂装细节。开启法术预览后点击地格改变法术中心。</p>
-      <p>混合展示时敌方使用立牌。选择敌对棋子可让上一尊转向它，再选回己方挥击。拖动右侧鉴赏台可独立旋转雕像。点击火盆、岸钟等场景物件可预演触发，再点复原。原型独立运行，所有变化只在当前页面有效，不会写入存档。</p>
+      <p>混合展示时敌方使用立牌。选择敌对棋子可让上一尊转向它，再选回己方挥击。拖动右侧鉴赏台可独立旋转雕像。点击火盆、岸钟等场景物件可预演触发，再点复原。展厅试装只在本页有效。要带上棋子冒险，请导出 GLB，再到建卡页或角色卡的「棋子铸造工坊」上传并保存。</p>
       <p>可先导出一枚立体棋子，再把文件拖回沙盘试装。支持自带纹理的静态 GLB 2.0，上限 8 MB、40 万三角面。导出不含底座。切换舞台、重置或刷新会清除临时模型。</p>
     </dialog>
   </main>

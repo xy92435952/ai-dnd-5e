@@ -7,7 +7,8 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.orm.attributes import flag_modified
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from api.auth import create_token
 from config import settings
@@ -16,6 +17,7 @@ from models import Character, GameLog, Module, Session, SessionMember, User
 from schemas.gameplay import MilestoneAward, MilestoneDefinition, WorldEntity, WorldFact
 from services.authored_module_service import parse_authored_module
 from services.character_control_service import set_character_control
+from services.game_combat_setup_service import init_combat
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.langgraph_client import langgraph_client
 from services.local_rag_uploader import rag_uploader
@@ -110,6 +112,67 @@ async def test_compile_publish_and_start_without_model(client, db_session, sampl
         {'name': monster['name'], 'monster_id': monster['id']}
         for monster in authored.content.monsters for _ in finale.combat_start.enemies.get(monster['id'], [])
     ]
+
+    # Enter the compiled finale without asking the player to supply a layout.
+    saved.game_state = {**saved.game_state, 'location_graph': {
+        **saved.game_state['location_graph'], 'current_location_id': finale.id,
+    }}
+    flag_modified(saved, 'game_state')
+    await init_combat(session=saved, characters=[sample_character], module=stored, db=db_session,
+                      initial_enemies=[])
+    await db_session.commit()
+    battle = await client.get(f'/game/combat/{saved.id}', headers=headers)
+    assert battle.status_code == 200, battle.text
+    assert battle.json()['grid_data']['_battlefield_theme'] == 'mine'
+    assert [(p['kind'], p['x'], p['y']) for p in battle.json()['interactive_props']] == [
+        (p.kind, p.x, p.y) for p in finale.battlefield.props
+    ]
+
+
+@pytest.mark.parametrize('file_type', ['txt', 'pdf', 'md'])
+async def test_unconfigured_upload_gets_playable_battlefield(
+        file_type, client, engine, db_session, sample_character, sample_user, tmp_path, monkeypatch):
+    # Exercise the real upload, text extractor and background task. Only the
+    # external document model is stubbed, with no tactical layout in its output.
+    text_line = 'Goblins emerge from the dark.'
+    data = text_line.encode()
+    if file_type == 'pdf':
+        import fitz
+        with fitz.open() as doc:
+            doc.new_page().insert_text((72, 72), text_line)
+            data = doc.tobytes()
+    elif file_type == 'md':
+        data = b'## The tunnel\n\n' + data
+    parse = AsyncMock(return_value=({
+        'scenes': [{'id': 'tunnel', 'name': 'Tunnel', 'description': text_line}],
+        'monsters': [], 'npcs': [],
+    }, []))
+    monkeypatch.setattr(settings, 'upload_dir', str(tmp_path))
+    monkeypatch.setattr('database.AsyncSessionLocal', async_sessionmaker(engine, expire_on_commit=False))
+    monkeypatch.setattr(langgraph_client, 'parse_module', parse)
+    headers = auth(sample_user)
+    upload = await client.post('/modules/upload', files={'file': (f'tunnel.{file_type}', data)}, headers=headers)
+    assert upload.status_code == 200, upload.text
+    parse.assert_awaited_once()
+    assert text_line in parse.await_args.args[0]
+    module = await db_session.get(Module, upload.json()['id'])
+    assert module.parse_status == 'done'
+    assert 'battlefield' not in module.parsed_content['scenes'][0]
+    start = await client.post('/game/sessions', headers=headers, json={
+        'module_id': module.id, 'player_character_id': sample_character.id, 'companion_ids': [],
+    })
+    assert start.status_code == 200, start.text
+    session = await db_session.get(Session, start.json()['session_id'])
+    await init_combat(session=session, characters=[sample_character], module=module,
+                      db=db_session, initial_enemies=[{'name': 'Goblin'}])
+    await db_session.commit()
+    response = await client.get(f'/game/combat/{session.id}', headers=headers)
+    assert response.status_code == 200, response.text
+    battle = response.json()
+    assert battle['grid_data'].get('_battlefield_theme', 'dungeon') == 'dungeon'
+    assert [p['kind'] for p in battle['interactive_props']] == ['brazier', 'chandelier']
+    spawns = {(p['x'], p['y']) for p in battle['entity_positions'].values()}
+    assert all((p['x'], p['y']) not in spawns for p in battle['interactive_props'])
 
 
 async def test_sqlite_compatibility_patch_preserves_an_existing_character():

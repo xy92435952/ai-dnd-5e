@@ -1,3 +1,4 @@
+import { StrictMode } from 'react'
 import * as THREE from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -91,6 +92,26 @@ describe('DioramaBattlefield', () => {
     expect(freed).toHaveBeenCalledOnce()
   })
 
+  it('keeps the live canvas when StrictMode replaces the renderer, then releases the final context once', async () => {
+    const renderers = []
+    const factory = ({ canvas }) => {
+      const renderer = { ...mockRenderer(), domElement: canvas }
+      renderers.push(renderer)
+      return renderer
+    }
+    const view = render(<StrictMode><CombatStage {...props} webGlSupport
+      dioramaRendererFactory={factory} dioramaArtwork={mockArtwork()} environment="harbor" /></StrictMode>)
+    await waitFor(() => expect(renderers).toHaveLength(2))
+    const [first, active] = renderers
+    expect(first.domElement).toBe(active.domElement)
+    expect(first.dispose).toHaveBeenCalledOnce()
+    expect(first.forceContextLoss).not.toHaveBeenCalled()
+    expect(active.forceContextLoss).not.toHaveBeenCalled()
+    view.unmount()
+    await waitFor(() => expect(active.forceContextLoss).toHaveBeenCalledOnce())
+    expect(active.dispose).toHaveBeenCalledOnce()
+  })
+
   it('opens the compatibility tier when strict WebGL contexts are rejected', async () => {
     const loseContext = vi.fn()
     const context = { getExtension: name => name === 'WEBGL_lose_context' ? { loseContext } : null }
@@ -160,6 +181,31 @@ describe('DioramaBattlefield', () => {
     if (antialias) expect(renderer.shadowMap.type).toBe(THREE.PCFSoftShadowMap)
     expect(engine.scene.children.find(node => node.isDirectionalLight).castShadow).toBe(antialias)
     engine.dispose()
+  })
+
+  it('updates the public frame without remounting units or rebuilding for aliases', () => {
+    const { engine, renderer } = engineHarness()
+    renderer.getContext = vi.fn(() => null)
+    const model = buildCombatSceneViewModel(props)
+    engine.setModel(model, { theme: 'dungeon', environment: 'harbor' })
+    const rim = () => engine.scene.getObjectByName('perimeter-scenery')
+    const first = rim()
+    const hero = engine.scene.getObjectByName('miniatures').children[0]
+    const released = vi.spyOn(first.children[0].geometry, 'dispose')
+    expect(first.userData.kind).toBe('harbor')
+    engine.setModel(model, { theme: 'dungeon', environment: 'underground' })
+    expect(released).toHaveBeenCalledOnce()
+    const mine = rim()
+    expect(mine.userData.kind).toBe('mine')
+    engine.setModel(model, { theme: 'dungeon', environment: 'cave' })
+    expect(rim()).toBe(mine)
+    // Scenery tags must not shadow or reset the shared PMREM lookup.
+    expect(renderer.getContext).toHaveBeenCalledOnce()
+    expect(engine.scene.getObjectByName('miniatures').children[0]).toBe(hero)
+    const disposed = vi.spyOn(mine.children[0].material, 'dispose')
+    engine.dispose()
+    expect(disposed).toHaveBeenCalledOnce()
+    expect(released).toHaveBeenCalledOnce()
   })
 
   it('builds four themed tables with solid height and distinct stone decorations', () => {

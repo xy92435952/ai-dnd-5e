@@ -23,7 +23,7 @@ export default function CharacterAppearanceSettings({ character, onSaved }) {
     finally { setBusy(false) }
   }
   return <div className="character-appearance-settings">
-    {!draft && <button type="button" className="btn-ghost character-appearance-trigger" onClick={() => { setDraft(character); setNotice('') }}>编辑性别与形象</button>}
+    {!draft && <button type="button" className="btn-ghost character-appearance-trigger" title="更换立绘或打开棋子铸造工坊" onClick={() => { setDraft(character); setNotice('') }}><span>编辑性别与形象</span> · 棋子</button>}
     {draft && <ModalDialog label="编辑角色形象与棋子" className="miniature-settings"
       onClose={() => { if (!busy && !uploading) setDraft(null) }}>
       <CharacterAppearanceEditor value={draft} onChange={setDraft} disabled={busy} onBusyChange={setUploading} />

@@ -2,6 +2,8 @@ import * as THREE from 'three'
 import { animateSculpt, createSculptedBattleMiniature, studioEnvironment, updateSculptAppearance } from './miniatureCasting'
 import { loadMiniatureAsset } from './miniatureAsset'
 import { resolveMiniatureSpec } from './miniaturePresetResolver'
+import { prepareDioramaRenderer } from './dioramaRenderer'
+import { sceneryKind } from './dioramaScenery'
 import { detectWebGlTier } from './combatRendererMode'
 import { TABLETOP_HEIGHT_PER_FOOT } from './combatSceneViewModel'
 import {
@@ -159,10 +161,7 @@ export function createDioramaSceneEngine({
   const hardwareGraphics = webGlTier !== 'caveat'
   const renderer = rendererFactory({ canvas, antialias: hardwareGraphics, alpha: true,
     powerPreference: hardwareGraphics ? 'high-performance' : 'default' })
-  renderer.outputEncoding = THREE.sRGBEncoding
-  renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.1
-  renderer.setPixelRatio(hardwareGraphics ? Math.min(2, globalThis.devicePixelRatio || 1) : 1)
+  const disposeRenderer = prepareDioramaRenderer(renderer, hardwareGraphics ? Math.min(2, globalThis.devicePixelRatio || 1) : 1)
   if (renderer.shadowMap) {
     renderer.shadowMap.enabled = hardwareGraphics
     if (hardwareGraphics) renderer.shadowMap.type = THREE.PCFSoftShadowMap
@@ -190,7 +189,7 @@ export function createDioramaSceneEngine({
   const look = new THREE.Vector3()
   const destination = new THREE.Vector3()
   let initializedCamera = false
-  let environment, previousTime
+  let reflections, previousTime
   let low = 0, high = 0
 
   function updateCamera(snap = false) {
@@ -257,7 +256,6 @@ export function createDioramaSceneEngine({
 
   function clearBoard() {
     if (!board) return
-    for (const material of board.userData.unusedMaterials) material.dispose()
     disposeDioramaObject(board)
   }
 
@@ -266,12 +264,13 @@ export function createDioramaSceneEngine({
     model = next
     zoom = options.zoom || 1
     const theme = DIORAMA_THEMES[options.theme] ? options.theme : 'dungeon'
-    const signature = JSON.stringify([theme, next.cam, next.viewWidth, next.viewHeight,
+    const environment = sceneryKind(theme, options.environment)
+    const signature = JSON.stringify([theme, environment, next.cam, next.viewWidth, next.viewHeight,
       next.cells.map(cell => [cell.key, cell.surfaceY, cell.fallFromFt, cell.terrainKind]),
       (next.props || []).map(prop => [prop.id, prop.kind, prop.state, prop.x, prop.y, prop.z_ft, prop.isSelected])])
     if (boardSignature !== signature) {
       clearBoard()
-      const terrain = buildDioramaTerrain(next, theme)
+      const terrain = buildDioramaTerrain(next, theme, { environment })
       board = terrain.board
       animatedHazards = terrain.animated
       boardSignature = signature
@@ -319,8 +318,8 @@ export function createDioramaSceneEngine({
       if (!entry || entry.appearance !== appearance) {
         entry?.dispose()
         if (sculpted) {
-          if (environment === undefined) environment = studioEnvironment(renderer)
-          entry = createSculptedBattleMiniature(unit, spec, { reflections: environment?.texture })
+          if (reflections === undefined) reflections = studioEnvironment(renderer)
+          entry = createSculptedBattleMiniature(unit, spec, { reflections: reflections?.texture })
           placeDioramaMiniature(entry, unit)
           if (spec.assetId) {
             // Keep the deterministic fallback and the original base if access
@@ -394,12 +393,11 @@ export function createDioramaSceneEngine({
     for (const entry of miniatures.values()) entry.dispose()
     miniatures.clear()
     clearBoard()
-    environment?.dispose()
+    reflections?.dispose()
     keyLight.shadow.dispose()
     disposeDioramaObject(scene)
     renderer.renderLists?.dispose()
-    renderer.dispose()
-    renderer.forceContextLoss?.()
+    disposeRenderer()
   }
 
   return { scene, camera, resize, setModel, project, pick, orbit, resetOrbit, dispose }

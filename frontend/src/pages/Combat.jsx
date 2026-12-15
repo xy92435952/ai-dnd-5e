@@ -19,6 +19,7 @@ import TurnBanner from '../components/combat/TurnBanner'
 import InitiativeRibbon from '../components/combat/InitiativeRibbon'
 import ReadyAttackControl from '../components/combat/ReadyAttackControl'
 import { buildCombatTokenLabels } from '../utils/entityVisual'
+import { publicBattleEnvironment } from '../utils/adventurePresentation'
 import CombatStage from '../components/combat/CombatStage'
 import CombatOutcomeOverlay from '../components/combat/CombatOutcomeOverlay'
 import { useCombatFeedback } from '../hooks/useCombatFeedback'
@@ -627,6 +628,7 @@ export default function Combat() {
         sessionId={sessionId}
         feedback={feedback}
         theme={combat?.grid_data?._battlefield_theme}
+        environment={publicBattleEnvironment(session)}
         encounterResult={session?.game_state?.last_encounter_result}
         gridWidth={COMBAT_GRID.width}
         gridHeight={COMBAT_GRID.height}
