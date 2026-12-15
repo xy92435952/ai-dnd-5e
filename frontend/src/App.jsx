@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import Login from './pages/Login'
 import { useAuthToken } from './hooks/useAuthToken'
 import { useUser } from './hooks/useUser'
+const MiniaturePrototype = lazy(() => import('./pages/MiniaturePrototype'))
 const Home = lazy(() => import('./pages/Home'))
 const ModuleStudio = lazy(() => import('./pages/ModuleStudio'))
 const CharacterCreate = lazy(() => import('./pages/CharacterCreate'))
@@ -92,6 +93,7 @@ export default function App() {
       <ScenicBackdrop />
       <AudioRuntime />
       <Suspense fallback={<main className="route-loading" role="status">正在展开冒险卷轴…</main>}><Routes>
+        <Route path="/prototype/miniatures" element={<MiniaturePrototype />} />
         <Route path="/login" element={<Login />} />
         <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />
         <Route path="/studio" element={<ProtectedRoute><ModuleStudio /></ProtectedRoute>} />

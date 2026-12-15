@@ -32,6 +32,8 @@ export default defineConfig({
           if (id.includes('/@babylonjs/loaders/') || id.includes('/@babylonjs/materials/')) {
             return 'vendor-babylon-extras'
           }
+          // Keep optional model I/O out of the existing combat physics bundle.
+          if (id.includes('/three/examples/jsm/')) return
           if (id.includes('/three/') || id.includes('/cannon-es/')) {
             return 'vendor-physics'
           }
