@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { atelier, brass, gilt, group, iron, leather, slate } from './atelier'
+import { atelier, brass, gilt, group, iron, leather, slate } from '../utils/miniatureAtelier'
 import { buildDioramaTerrain, dioramaColor } from '../utils/dioramaTerrain'
 import { TABLETOP_HEIGHT_PER_FOOT } from '../utils/combatSceneViewModel'
 

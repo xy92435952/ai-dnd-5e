@@ -212,3 +212,15 @@ body:has(.mf-shell) .audio-floating, body:has(.mf-shell) .scenic-backdrop { disp
   .mf-brand {gap:7px;}
   .mf-switches {gap:10px;}
 }
+
+.mf-shell .mf-preset {
+  font-size: 12px;
+  padding: 3px 5px;
+  min-width: 0;
+  max-width: 108px;
+  background: #17242b;
+  border: 1px solid var(--hair);
+  border-radius: 6px;
+  color: var(--brass);
+}
+.mf-identity h3, .mf-identity div { white-space: nowrap; }

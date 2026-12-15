@@ -8,6 +8,28 @@
   background: #15151b;
 }
 
+.battlefield-toolbar .battlefield-miniature-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #dfc598;
+  padding-inline-start: 4px;
+  border-inline-start: 1px solid #705537;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.battlefield-miniature-choice select {
+  font: inherit;
+  color: #ffde9f;
+  background: #302319;
+  border: 1px solid #917144;
+  border-radius: 5px;
+  width: 6.8em;
+  padding: 3px 1px;
+  cursor: pointer;
+}
+
 .battlefield-renderer-choice button[aria-pressed="true"] {
   border-color: #b99659;
   color: #ffde9f;

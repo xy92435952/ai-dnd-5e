@@ -1,6 +1,6 @@
 import * as T from 'three'
-import { dioramaColor } from '../utils/dioramaTerrain'
-import { disposeDioramaObject } from '../utils/dioramaMiniatures'
+import { dioramaColor } from './dioramaTerrain'
+import { disposeDioramaObject } from './dioramaMiniatures'
 
 export const finishes = {
   paint: ['原彩手涂', null], brass: ['暗金古铜', '#bc793f', .72, .395],
@@ -71,6 +71,7 @@ export function fitMiniature(model, height = 1.68) {
   }
   const fitted = new T.Group()
   fitted.name = 'fitted-model'
+  fitted.userData.modelHeight = size.y * factor
   const offset = new T.Group()
   offset.position.set(-center.x, -bounds.min.y, -center.z)
   offset.add(model)

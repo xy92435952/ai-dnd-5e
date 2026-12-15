@@ -28,6 +28,8 @@ export function publishCombatFeedback(sessionId, result, { recovery, eventId, cu
   const multipleTargets = new Set(targets.map(target => target?.target_id).filter(Boolean)).size > 1
   const event = { id: ++sequence, sessionId, kind, text,
     targetId: multipleTargets ? '' : String(result.target_id || result.target_state?.target_id || result.entity_id || result.actor_id || '') }
+  const actorId = result.attacker_id || result.caster_id || result.actor_id
+  if (actorId) event.actorId = String(actorId)
   for (const listener of listeners) listener(event)
 }
 

@@ -1,17 +1,8 @@
 import * as T from 'three'
 import { disposeDioramaObject } from '../utils/dioramaMiniatures'
-import { sculpt } from '../utils/dioramaSculptedMiniatures'
-import { atelier, brass, gilt, group, iron } from './atelier'
-import { applyFinish, disposeModel, fitMiniature } from './models'
-
-export function fittedSculpt(id) {
-  const fitted = fitMiniature(sculpt(id), id === 'goblin' ? 1.29 : 1.72)
-  // The built-ins have a known ankle pivot. A long bow or cape must not
-  // displace the feet off the puck. Unknown GLBs retain the Box3 centre.
-  const offset = fitted.children[0].position
-  offset.x = offset.z = 0
-  return fitted
-}
+import { fittedSculpt } from '../utils/dioramaSculptedMiniatures'
+import { atelier, brass, gilt, group, iron } from '../utils/miniatureAtelier'
+import { applyFinish, disposeModel } from '../utils/miniatureModels'
 
 // Render a small scissored pass before the main frame. The readout uses a 2D
 // canvas, so neither the preview nor a model swap needs another WebGL context.
@@ -50,10 +41,10 @@ export function createTurntable(canvas, renderer, environment, invalidate) {
   const events = { pointerdown: down, pointermove: move, lostpointercapture: end }
   for (const [name, fn] of Object.entries(events)) canvas.addEventListener(name, fn)
   function render(unit, body, dt, spin) {
-    if (previous?.id !== unit.id || previous?.format !== unit.format || (!owned && model !== body)) {
+    if (previous?.id !== unit.id || previous?.preset !== unit.preset || previous?.format !== unit.format || (!owned && model !== body)) {
       if (owned) disposeModel(model)
       owned = !body
-      model = body || fittedSculpt(unit.id)
+      model = body || fittedSculpt(unit.preset || unit.id)
       previous = null
       dais.rotation.y = .17
     }

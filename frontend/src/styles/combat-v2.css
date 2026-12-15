@@ -520,7 +520,20 @@
   }
 }
 
-@media (1024px <= width < 1120px) {
+/* Keep zoom and both renderer controls in two rows above the tactical panel. */
+@media (960px <= width < 1260px) {
+  .combat-v2-shell .combat-stage.token-stage .battlefield-toolbar[aria-label="战场视野"] {
+    min-width: 268px;
+  }
+
+  .combat-v2-shell .battlefield-toolbar .battlefield-primary-target {
+    display: none;
+  }
+
+  .combat-v2-shell .battlefield-toolbar .battlefield-mobile-target {
+    display: block;
+  }
+
   .combat-v2-shell .combat-stage.token-stage .battlefield-toolbar[aria-label="战场视野"] {
     padding-inline: 6px;
   }
@@ -530,7 +543,7 @@
   }
 
   .combat-v2-shell .combat-stage.token-stage .battlefield-toolbar[aria-label="战场视野"] > button[aria-label] {
-    min-width: 28px;
+    min-width: 24px;
   }
 
   .combat-v2-shell .combat-stage.token-stage .battlefield-toolbar[aria-label="战场视野"] > output {

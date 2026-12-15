@@ -1,7 +1,8 @@
+import { miniatureLabels } from '../utils/miniaturePresetResolver'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { startFoundry } from '../prototype/engine'
 import { cast, stages } from '../prototype/stages'
-import { disposeModel, exportModel, finishes, readModel } from '../prototype/models'
+import { disposeModel, exportModel, finishes, readModel } from '../utils/miniatureModels'
 import '../styles/miniature-prototype.css'
 
 const paths = {
@@ -164,7 +165,7 @@ export default function MiniaturePrototype() {
     const model = engine.current?.model(selected)
     if (!model || busy) return
     setBusy(true)
-    try { await exportModel(model, hero.name); setNotice('已导出独立模型 · 可重新导入试装') }
+    try { await exportModel(model, hero.preset ? miniatureLabels[hero.preset] : hero.name); setNotice('已导出独立模型 · 可重新导入试装') }
     catch { setNotice('导出失败，请换一个模型重试') }
     finally { setBusy(false) }
   }
@@ -219,7 +220,15 @@ export default function MiniaturePrototype() {
         aria-label={u.name} title={u.name} data-side={u.side} onClick={() => select(u.id)}>
         <img src={u.art.url} alt=""/><span><Icon id={u.format === 'card' ? 'card' : 'cast'} size={13}/></span></button>)}</div>
       <div className="mf-identity">
-        <h3>{hero.name}</h3><span>{hero.role}</span>
+        <h3>{hero.name}</h3>
+        <select className="mf-preset" disabled={!!hero.filename || busy} aria-label="雕像预设" title="为此席位试装其他雕像"
+          value={hero.preset || hero.id} onChange={e => {
+            modify({ preset: e.target.value, format: 'sculpt', facing: 12, scale: 1, lifeState: 'alive' })
+            patch({ focus: true, spin: false })
+          }}>
+          {Object.entries(miniatureLabels).map(([id, label]) =>
+            <option key={id} value={id}>{id === hero.id ? hero.role : label}</option>)}
+        </select>
         <div>HP {hero.hp} / {hero.max}</div>
       </div>
       <div className="mf-hp"><i style={{ width: hero.hpRatio * 100 + '%' }}/></div>

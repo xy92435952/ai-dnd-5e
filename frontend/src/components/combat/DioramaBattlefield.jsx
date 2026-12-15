@@ -26,7 +26,7 @@ function SemanticCell({ cell, onActivate, onFocus, onBlur }) {
 }
 
 export default function DioramaBattlefield({
-  scene, zoom = 1, theme = 'dungeon', resetViewKey = 0, onActivate, onHover, onLeave,
+  scene, miniatureMode = scene.miniatureMode, zoom = 1, theme = 'dungeon', resetViewKey = 0, onActivate, onHover, onLeave,
   rendererFactory, artwork, webGlTier, onUnavailable,
 }) {
   const hostRef = useRef(null)
@@ -78,9 +78,9 @@ export default function DioramaBattlefield({
   }, [rendererFactory, artwork, webGlTier])
 
   useLayoutEffect(() => {
-    try { engineRef.current?.setModel(scene, { theme, zoom }) }
+    try { engineRef.current?.setModel(scene, { theme, zoom, miniatureMode }) }
     catch { onFailureRef.current?.() }
-  }, [rendererFactory, artwork, webGlTier, scene, theme, zoom])
+  }, [rendererFactory, artwork, webGlTier, scene, theme, zoom, miniatureMode])
 
   useEffect(() => { engineRef.current?.resetOrbit() }, [resetViewKey])
 

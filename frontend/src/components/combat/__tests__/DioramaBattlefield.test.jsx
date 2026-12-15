@@ -43,6 +43,7 @@ function engineHarness() {
 
 afterEach(() => {
   cleanup()
+  localStorage.removeItem('combat_miniature_mode')
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -148,9 +149,75 @@ describe('DioramaBattlefield', () => {
     engine.dispose()
   })
 
+  it('orients the active sculpt, shares stationary rings and preserves the rig as enemies switch to cards', () => {
+    const { engine, requestFrame } = engineHarness()
+    const entities = { ...props.entities, hero: { ...props.entities.hero, char_class: 'Wizard', concentration: true } }
+    const model = buildCombatSceneViewModel({ ...props, entities })
+    engine.setModel(model)
+    expect(engine.scene.environment).toBeNull()
+    const piece = id => engine.scene.getObjectByName('miniatures').children.find(n => n.userData.unitId === id)
+    const wizard = piece('hero')
+    const figure = wizard.getObjectByName('painted-figure')
+    expect(figure.rotation.y).toBeCloseTo(Math.PI / 2)
+    expect(wizard.getObjectByName('turn-runes').visible).toBe(true)
+    expect(wizard.getObjectByName('concentration-ring').visible).toBe(true)
+    expect(wizard.getObjectByName('token-label').position.y).toBeGreaterThan(1.7)
+    expect(piece('foe').getObjectByName('target-ring').visible).toBe(true)
+    expect(piece('foe').getObjectByName('painted-figure').rotation.y).toBeCloseTo(-Math.PI / 2)
+    for (const id of ['foe', 'down']) {
+      expect(piece(id).getObjectByName('miniature-pivot').rotation.x).toBeCloseTo(FALLEN_STANDEE_ANGLE)
+      expect(piece(id).getObjectByName('miniature-markers').rotation.x).toBe(0)
+    }
+    const part = piece('foe').getObjectByName('goblin').getObjectByProperty('isMesh', true)
+    const disposed = vi.spyOn(part.geometry, 'dispose')
+    engine.setModel(buildCombatSceneViewModel({ ...props, entities, feedback: { id: 17, kind: 'crit', targetId: 'foe' } }))
+    const step = requestFrame.mock.calls[0][0]
+    step(50)
+    expect(part.material.emissiveIntensity).toBeGreaterThan(1)
+    step(480)
+    expect(figure.getObjectByName('weaponArm').rotation.x).toBeGreaterThan(.5)
+    const moving = buildCombatSceneViewModel({ ...props, entities, moveMode: true }, { x: 0, y: 2 })
+    engine.setModel(moving, { miniatureMode: 'mixed' })
+    step(580)
+    expect(figure.rotation.y).toBeLessThan(Math.PI / 2)
+    expect(piece('hero')).toBe(wizard)
+    expect(piece('down').getObjectByName('guard')).toBeTruthy()
+    expect(piece('foe').getObjectByName('acrylic-standee')).toBeTruthy()
+    expect(disposed).toHaveBeenCalledOnce()
+    engine.setModel(model, { miniatureMode: 'standee' })
+    expect(piece('hero').getObjectByName('acrylic-standee')).toBeTruthy()
+    expect(wizard.children).toHaveLength(0)
+    engine.dispose()
+    expect(disposed).toHaveBeenCalledOnce()
+  })
+
+  it('stores the sculpt preference separately, switches in place and hides it on the grid', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(bounds)
+    const renderer = mockRenderer()
+    const factory = vi.fn(() => renderer)
+    const stage = <CombatStage {...props} webGlSupport dioramaRendererFactory={factory} dioramaArtwork={mockArtwork()} />
+    const first = render(stage)
+    const select = screen.getByRole('combobox', { name: '棋子模式' })
+    expect(select).toHaveValue('hybrid')
+    await waitFor(() => expect(renderer.render).toHaveBeenCalled())
+    const [scene] = renderer.render.mock.lastCall
+    expect(scene.getObjectByName('goblin')).toBeTruthy()
+    fireEvent.change(select, { target: { value: 'mixed' } })
+    expect(scene.getObjectByName('goblin')).toBeUndefined()
+    expect(scene.getObjectByName('guard')).toBeTruthy()
+    expect(factory).toHaveBeenCalledOnce()
+    expect(localStorage.getItem('combat_miniature_mode')).toBe('mixed')
+    first.unmount()
+    render(stage)
+    expect(screen.getByRole('combobox', { name: '棋子模式' })).toHaveValue('mixed')
+    fireEvent.click(screen.getByRole('button', { name: '2D 平面' }))
+    expect(screen.queryByRole('combobox', { name: '棋子模式' })).toBeNull()
+    localStorage.removeItem('combat_renderer_mode')
+  })
+
   it('tilts dead and dying miniatures, builds spell volumes, and releases all GPU resources', async () => {
     const { engine, renderer, artwork, cancelFrame } = engineHarness()
-    const base = buildCombatSceneViewModel({ ...props, feedback: { id: 1, kind: 'crit', targetId: 'hero' } })
+    const base = buildCombatSceneViewModel({ ...props, miniatureMode: 'standee', feedback: { id: 1, kind: 'crit', targetId: 'hero' } })
     for (const volume of [
       { kind: 'sphere', center: { x: 1, y: 1, z: 0 }, radiusFt: 20 },
       { kind: 'cube', center: { x: 1, y: 1, z: 7.5 }, sizeFt: 15, yaw: 0 },
@@ -216,7 +283,7 @@ describe('DioramaBattlefield', () => {
     const late = new THREE.Texture()
     const disposeLate = vi.spyOn(late, 'dispose')
     artwork.load.mockImplementation(() => new Promise(resolve => { complete = resolve }))
-    const model = buildCombatSceneViewModel({ ...props, entities: { ...props.entities, down: { ...props.entities.down,
+    const model = buildCombatSceneViewModel({ ...props, miniatureMode: 'standee', entities: { ...props.entities, down: { ...props.entities.down,
       portrait: { source: 'emblem' } } } })
     engine.setModel(model)
     await waitFor(() => expect(artwork.load).toHaveBeenCalledTimes(1))

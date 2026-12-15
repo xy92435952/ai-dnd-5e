@@ -80,6 +80,14 @@ export function createDioramaBase(unit) {
   return { root, pivot, turn, truce, concentration, target, hp, hpRatio: unit.hpRatio }
 }
 
+export function addMiniatureLabel(pivot, unit, document, artwork, height) {
+  if (!unit.tokenLabel) return null
+  const accent = ACCENTS[unit.side]
+  return mesh(pivot, 'token-label', new THREE.PlaneGeometry(.36, .105),
+    new THREE.MeshBasicMaterial({ map: (artwork.label || standeeLabelTexture)(document, unit.tokenLabel, accent),
+      transparent: true, alphaTest: .03, depthWrite: false, side: THREE.DoubleSide }), 0, height, 0)
+}
+
 export function createDioramaMiniature(unit, document, artwork = {}) {
   const base = createDioramaBase(unit)
   const { root, pivot } = base
@@ -97,11 +105,7 @@ export function createDioramaMiniature(unit, document, artwork = {}) {
     transparent: true, alphaTest: .03, side: THREE.DoubleSide,
   })
   mesh(plate, 'standee-portrait', new THREE.PlaneGeometry(.727, 1.09), material, 0, 0, .026)
-  if (unit.tokenLabel) {
-    mesh(pivot, 'token-label', new THREE.PlaneGeometry(.36, .105),
-      new THREE.MeshBasicMaterial({ map: (artwork.label || standeeLabelTexture)(document, unit.tokenLabel, accent),
-        transparent: true, alphaTest: .03, depthWrite: false, side: THREE.DoubleSide }), 0, 1.41, 0)
-  }
+  addMiniatureLabel(pivot, unit, document, artwork, 1.41)
   const controller = new AbortController()
   if (unit.art?.kind && unit.art.kind !== 'emblem') {
     Promise.resolve().then(() => {
@@ -117,6 +121,11 @@ export function createDioramaMiniature(unit, document, artwork = {}) {
   }
   const entry = { ...base, material,
     dispose() { controller.abort(); disposeDioramaObject(root) } }
+  return placeDioramaMiniature(entry, unit)
+}
+
+export function placeDioramaMiniature(entry, unit) {
+  const { pivot } = entry
   updateDioramaMiniature(entry, unit)
   pivot.rotation.x = entry.tilt
   pivot.position.y = Math.sin(entry.tilt) * .37
@@ -125,7 +134,7 @@ export function createDioramaMiniature(unit, document, artwork = {}) {
 
 export function updateDioramaMiniature(entry, unit) {
   const { root, hp, turn, truce, concentration, target } = entry
-  root.position.set(unit.x, unit.surfaceY, unit.y)
+  root.position.set(unit.x ?? 0, unit.surfaceY ?? 0, unit.y ?? 0)
   root.userData.lifeState = unit.lifeState
   entry.tilt = STANDEE_FALLEN_STATES.has(unit.lifeState) ? FALLEN_STANDEE_ANGLE : 0
   turn.visible = unit.isCurTurn
@@ -148,7 +157,7 @@ export function updateDioramaMiniature(entry, unit) {
 
 export function animateDioramaMiniature(entry, time, yaw, reducedMotion) {
   const { pivot, material, turn, concentration, target } = entry
-  entry.root.rotation.y = yaw
+  entry.root.rotation.y = entry.pose ? 0 : yaw
   pivot.rotation.x = reducedMotion ? entry.tilt : THREE.MathUtils.lerp(pivot.rotation.x, entry.tilt, .16)
   pivot.position.y = Math.sin(pivot.rotation.x) * .37
   let shake = 0

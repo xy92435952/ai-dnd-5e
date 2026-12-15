@@ -53,3 +53,20 @@ export function saveCombatRendererMode(mode) {
   try { localStorage.setItem(MODE_KEY, mode) }
   catch { /* The renderer still works with storage disabled. */ }
 }
+
+const MINIATURE_MODE_KEY = 'combat_miniature_mode'
+const miniatureModes = new Set(['hybrid', 'mixed', 'standee'])
+
+export function readCombatMiniatureMode() {
+  try {
+    const mode = localStorage.getItem(MINIATURE_MODE_KEY)
+    if (miniatureModes.has(mode)) return mode
+  } catch { /* Browser storage is optional. */ }
+  return 'hybrid'
+}
+
+export function saveCombatMiniatureMode(mode) {
+  if (!miniatureModes.has(mode)) return
+  try { localStorage.setItem(MINIATURE_MODE_KEY, mode) }
+  catch { /* Keep the session preference in React state. */ }
+}

@@ -6,7 +6,7 @@ import TargetCard from './TargetCard'
 import CombatOutcomeOverlay from './CombatOutcomeOverlay'
 import CombatTacticalContextPanel from './CombatTacticalContextPanel'
 import BattlefieldLegend from './BattlefieldLegend'
-import { detectWebGlTier, readCombatRendererMode, saveCombatRendererMode } from '../../utils/combatRendererMode'
+import { detectWebGlTier, readCombatMiniatureMode, readCombatRendererMode, saveCombatMiniatureMode, saveCombatRendererMode } from '../../utils/combatRendererMode'
 import '../../styles/diorama-battlefield.css'
 
 const DioramaBattlefield = lazy(() => import('./DioramaBattlefield'))
@@ -74,6 +74,7 @@ export default function CombatStage({
     const tier = detectWebGlTier()
     return tier === 'none' && dioramaRendererFactory ? 'hardware' : tier
   })
+  const [miniatureMode, setMiniatureMode] = useState(readCombatMiniatureMode)
   const [preferredRenderer, setPreferredRenderer] = useState(() => readCombatRendererMode(webGlTier !== 'none'))
   const [webGlFailed, setWebGlFailed] = useState(false)
   const [resetViewKey, setResetViewKey] = useState(0)
@@ -139,6 +140,16 @@ export default function CombatStage({
             title={!canRenderDiorama ? '当前设备无法使用 WebGL 沙盘' : undefined}
             onClick={() => changeRenderer('diorama')}>2.5D 沙盘</button>
           <button type="button" aria-pressed={!renderDiorama} onClick={() => changeRenderer('grid')}>2D 平面</button>
+          {renderDiorama && <label className="battlefield-miniature-choice">棋子
+            <select aria-label="棋子模式" value={miniatureMode} onChange={event => {
+              setMiniatureMode(event.target.value)
+              saveCombatMiniatureMode(event.target.value)
+            }}>
+              <option value="hybrid">优先 3D</option>
+              <option value="mixed">混排</option>
+              <option value="standee">2.5D 立牌</option>
+            </select>
+          </label>}
         </div>
       </div>
 
@@ -167,6 +178,7 @@ export default function CombatStage({
         {readyMove ? '准备移动触发时使用闪避步法（届时支付1枚优势骰；未触发不扣骰）' : '下次移动使用闪避步法（1枚优势骰；仅移动期间提升AC，停步即结束）'}
       </label>}
       <IsoBattlefield
+        miniatureMode={miniatureMode}
         feedback={feedback}
         interactiveProps={interactiveProps}
         selectedPropId={selectedPropId}

@@ -2,8 +2,9 @@ import { describe, it, expect, vi } from 'vitest'
 import * as T from 'three'
 import { createTurntable } from '../turntable'
 import { cast, stageLayout, stages } from '../stages'
-import { applyFinish, bakeModel, disposeModel, fitMiniature, inspectGlb, readModel, MAX_GLB_BYTES } from '../models'
-import { makePiece, buildSpell, animateSculpt } from '../engine'
+import { applyFinish, bakeModel, disposeModel, fitMiniature, inspectGlb, readModel, MAX_GLB_BYTES } from '../../utils/miniatureModels'
+import { animateSculpt } from '../../utils/miniatureCasting'
+import { makePiece, buildSpell } from '../engine'
 import { animateDioramaMiniature, disposeDioramaObject, updateDioramaMiniature } from '../../utils/dioramaMiniatures'
 
 describe('module dioramas', () => {

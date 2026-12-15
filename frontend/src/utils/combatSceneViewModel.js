@@ -1,3 +1,4 @@
+import { resolveMiniatureSpec } from './miniaturePresetResolver'
 import { buildLongJumpPreview } from './jumpRules'
 import { difficultTerrainDetail } from './movementCost'
 import {
@@ -127,7 +128,7 @@ function buildPathGeometry(origin, path, jumpMode, heightAt) {
 
 export function buildCombatSceneViewModel({
   viewWidth, viewHeight, cam, terrainDetails = {}, walls = new Set(), hazards = new Set(), objectives = new Set(),
-  entityPositions = {}, entities = {}, tokenLabels = {}, selectedTarget, prediction, currentTurnCharacterId,
+  entityPositions = {}, entities = {}, tokenLabels = {}, miniatureMode = 'hybrid', selectedTarget, prediction, currentTurnCharacterId,
   interactiveProps = [], selectedPropId,
   threatCells = new Set(), aoeCells = { center: null, ring: new Set() },
   moveMode, helpMode, jumpMode, aoePreview, aoeHover, aoeLockedCenter, playerId, feedback, turnState: currentTurnState,
@@ -174,9 +175,25 @@ export function buildCombatSceneViewModel({
     allUnits.set(id, unit)
     if (x < cam.x0 || y < cam.y0 || x >= cam.x0 + viewWidth || y >= cam.y0 + viewHeight) continue
     unit.art = resolveStandeeArtSpec(entity)
+    unit.presetCandidate = resolveMiniatureSpec(entity)
+    unit.miniature = resolveMiniatureSpec(entity, { mode: miniatureMode, candidate: unit.presetCandidate })
     units.push(unit)
     const key = `${x}_${y}`
     if (!unitsByCell.has(key)) unitsByCell.set(key, unit)
+  }
+  // Face the action in board coordinates, independently of the viewer's orbit.
+  const actorId = currentTurnCharacterId || playerId
+  const striking = ['hit', 'crit', 'miss', 'spell'].includes(feedback?.kind)
+  for (const unit of units) {
+    const victim = striking && unit.id === (feedback.actorId || actorId) && allUnits.get(feedback.targetId)
+    if (victim && victim !== unit) unit.attackId = feedback.id
+    const aim = victim || (unit.id === actorId && ((moveMode && preview) || allUnits.get(selectedTarget)))
+    const enemy = unit.side === 'enemy'
+    const player = allUnits.get(playerId)
+    const defaultYaw = enemy && player ? Math.atan2(player.x - unit.x, player.y - unit.y) : (enemy ? Math.PI : 0)
+    unit.facingYaw = aim && aim !== unit
+      ? Math.atan2(aim.x - unit.x, aim.y - unit.y)
+      : unit.presetCandidate.facingYaw ?? defaultYaw
   }
   const coverCells = coverPathCells(prediction)
   const coverByKey = new Map(coverCells.map(cell => [cell.key, cell]))
@@ -225,7 +242,7 @@ export function buildCombatSceneViewModel({
   const sightline = source && target && source !== target && (prediction?.cover_detail || prediction?.coverDetail)
     ? { start: source, end: target } : null
   return {
-    cam, viewWidth, viewHeight, cells, units, props: cells.flatMap(cell => cell.prop ? [cell.prop] : []), preview, previewState, risk, leavesReach, remaining: movementRemaining(turnState),
+    cam, viewWidth, viewHeight, cells, units, miniatureMode, props: cells.flatMap(cell => cell.prop ? [cell.prop] : []), preview, previewState, risk, leavesReach, remaining: movementRemaining(turnState),
     routeGeometry: buildPathGeometry(origin, previewState?.path || [], jumpMode, heightAt),
     sightline, volume: deriveVolume(aoeCells, aoePreview, aim, entityPositions[playerId] || origin),
   }

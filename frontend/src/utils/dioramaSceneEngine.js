@@ -1,8 +1,10 @@
 import * as THREE from 'three'
+import { animateSculpt, createSculptedBattleMiniature, studioEnvironment, updateSculptAppearance } from './miniatureCasting'
+import { resolveMiniatureSpec } from './miniaturePresetResolver'
 import { detectWebGlTier } from './combatRendererMode'
 import { TABLETOP_HEIGHT_PER_FOOT } from './combatSceneViewModel'
 import {
-  animateDioramaMiniature, createDioramaMiniature, disposeDioramaObject, updateDioramaMiniature,
+  addMiniatureLabel, animateDioramaMiniature, createDioramaMiniature, disposeDioramaObject, placeDioramaMiniature, updateDioramaMiniature,
 } from './dioramaMiniatures'
 import { addDioramaMesh, buildDioramaTerrain, dioramaColor, DIORAMA_THEMES } from './dioramaTerrain'
 
@@ -187,7 +189,7 @@ export function createDioramaSceneEngine({
   const look = new THREE.Vector3()
   const destination = new THREE.Vector3()
   let initializedCamera = false
-  let previousTime
+  let environment, previousTime
   let low = 0, high = 0
 
   function updateCamera(snap = false) {
@@ -226,10 +228,18 @@ export function createDioramaSceneEngine({
     if (disposed) return
     frame = requestFrame(frameLoop)
     if (previousTime !== undefined && time - previousTime < 26) return
+    const dt = previousTime == null ? 33 : Math.min(time - previousTime, 100)
     previousTime = time
     updateCamera()
     const angle = Math.atan2(camera.position.x - look.x, camera.position.z - look.z)
-    for (const miniature of miniatures.values()) animateDioramaMiniature(miniature, time, angle, reducedMotion)
+    for (const entry of miniatures.values()) {
+      animateDioramaMiniature(entry, time, angle, reducedMotion)
+      if (entry.pose) {
+        if (entry.label) entry.label.quaternion.copy(camera.quaternion)
+        if (entry.attackId != null) entry.attackStarted ??= time
+        animateSculpt(entry, time, dt, reducedMotion)
+      }
+    }
     if (!reducedMotion) {
       torch.intensity = 1.72 + .17 * Math.sin(time * .007) + .09 * Math.cos(time * .013)
       for (const material of animatedHazards) material.emissiveIntensity = .69 + Math.sin(time * .003) * .24
@@ -296,18 +306,40 @@ export function createDioramaSceneEngine({
       scene.add(overlays)
     }
     const onBoard = new Set()
+    const mode = options.miniatureMode ?? next.miniatureMode ?? 'hybrid'
     for (const unit of next.units) {
       onBoard.add(unit.id)
-      const appearance = JSON.stringify([unit.side, unit.art, unit.name, unit.tokenLabel])
+      const spec = mode === next.miniatureMode && unit.miniature
+        ? unit.miniature : resolveMiniatureSpec(unit.entity, { mode, candidate: unit.presetCandidate })
+      const sculpted = spec.format === 'sculpt'
+      const appearance = JSON.stringify([unit.side, unit.tokenLabel, spec.format,
+        ...(sculpted ? [spec.preset, spec.variant] : [unit.art, unit.name])])
       let entry = miniatures.get(unit.id)
       if (!entry || entry.appearance !== appearance) {
         entry?.dispose()
-        entry = createDioramaMiniature(unit, canvas.ownerDocument, artwork)
+        if (sculpted) {
+          if (environment === undefined) environment = studioEnvironment(renderer)
+          entry = createSculptedBattleMiniature(unit, spec, { reflections: environment?.texture })
+          placeDioramaMiniature(entry, unit)
+        } else entry = createDioramaMiniature(unit, canvas.ownerDocument, artwork)
         entry.appearance = appearance
         miniatures.set(unit.id, entry)
         miniatureGroup.add(entry.root)
-        entry.root.rotation.y = yaw
+        if (sculpted && unit.tokenLabel) {
+          entry.label = addMiniatureLabel(entry.root, unit, canvas.ownerDocument, artwork || {}, 0)
+          entry.label.scale.setScalar(2.2)
+        }
+        entry.root.rotation.y = sculpted ? 0 : yaw
       } else updateDioramaMiniature(entry, unit)
+      if (sculpted) {
+        updateSculptAppearance(entry, spec)
+        if (entry.label) entry.label.position.y = entry.tilt ? .98 : .38 + entry.body.userData.modelHeight * entry.pose.scale.y
+        entry.facingYaw = unit.facingYaw ?? entry.facingYaw
+        if (unit.attackId != null && unit.attackId !== entry.attackId) {
+          entry.attackId = unit.attackId
+          entry.attackStarted = null
+        }
+      }
     }
     for (const [id, entry] of miniatures) {
       if (!onBoard.has(id)) { entry.dispose(); miniatures.delete(id) }
@@ -357,6 +389,7 @@ export function createDioramaSceneEngine({
     for (const entry of miniatures.values()) entry.dispose()
     miniatures.clear()
     clearBoard()
+    environment?.dispose()
     keyLight.shadow.dispose()
     disposeDioramaObject(scene)
     renderer.renderLists?.dispose()

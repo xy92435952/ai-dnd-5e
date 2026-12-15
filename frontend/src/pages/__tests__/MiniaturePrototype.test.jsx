@@ -2,10 +2,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../../App'
 import { startFoundry } from '../../prototype/engine'
-import { readModel, exportModel } from '../../prototype/models'
+import { readModel, exportModel } from '../../utils/miniatureModels'
 
 vi.mock('../../prototype/engine', () => ({ startFoundry: vi.fn() }))
-vi.mock('../../prototype/models', async importOriginal => ({ ...await importOriginal(), readModel: vi.fn(), exportModel: vi.fn() }))
+vi.mock('../../utils/miniatureModels', async importOriginal => ({ ...await importOriginal(), readModel: vi.fn(), exportModel: vi.fn() }))
 vi.mock('../../components/AtmosphereBG', () => ({ default: () => null }))
 vi.mock('../../components/AudioRuntime', () => ({ default: () => null }))
 
@@ -56,6 +56,17 @@ describe('公开微缩工坊', () => {
     expect(config().triggered).toEqual([])
     unmount()
     expect(engine.dispose).toHaveBeenCalled()
+  })
+
+  it('previews a new casting without replacing the tactical slot or changing the rest of the table', async() => {
+    render(<App/>)
+    const picker = await screen.findByRole('combobox', { name: '雕像预设' })
+    expect(picker.options.length).toBeGreaterThanOrEqual(27)
+    const others = config().units.slice(1)
+    fireEvent.change(picker, { target: { value: 'artificer' } })
+    expect(config().units[0]).toMatchObject({ id: 'paladin', preset: 'artificer', format: 'sculpt' })
+    expect(config().units.slice(1)).toEqual(others)
+    expect(config().focus).toBe(true)
   })
 
   it('locally mounts, paints, exports and removes the active custom model', async() => {
