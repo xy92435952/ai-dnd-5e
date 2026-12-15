@@ -78,7 +78,7 @@ function addCoverSightline(group, sightline) {
   addLine(group, 'cover-sightline', new THREE.QuadraticBezierCurve3(from, mid, to).getPoints(24), '#b2e6fa', .6)
 }
 
-function addVolume(group, volume, cells) {
+export function addVolume(group, volume, cells) {
   if (!volume) return
   const color = VOLUME_COLORS[volume.kind]
   const { center, origin, kind } = volume

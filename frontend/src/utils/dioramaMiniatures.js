@@ -38,7 +38,11 @@ function horizontalRing(parent, name, inner, outer, color, opacity, y, arc = Mat
   return ring
 }
 
-export function createDioramaMiniature(unit, document, artwork = {}) {
+function metal(color, metalness) {
+  return new THREE.MeshStandardMaterial({ color: dioramaColor(color), metalness, roughness: .44 })
+}
+
+export function createDioramaBase(unit) {
   const root = new THREE.Group()
   root.name = 'miniature'
   root.userData.unitId = unit.id
@@ -49,7 +53,6 @@ export function createDioramaMiniature(unit, document, artwork = {}) {
   const stationary = new THREE.Group()
   stationary.name = 'miniature-markers'
   root.add(stationary)
-  const metal = (color, metalness) => new THREE.MeshStandardMaterial({ color: dioramaColor(color), metalness, roughness: .44 })
   const puck = mesh(pivot, 'base-puck', new THREE.CylinderGeometry(.38, .43, .105, 28), metal('#77542e', .68), 0, .06, 0)
   const inset = mesh(pivot, 'base-inset', new THREE.CylinderGeometry(.34, .36, .065, 28), metal('#271f24', .35), 0, .128, 0)
   puck.castShadow = inset.castShadow = true
@@ -74,6 +77,13 @@ export function createDioramaMiniature(unit, document, artwork = {}) {
       Math.cos(angle) * .59, Math.sin(angle) * .59, 0).rotation.z = angle
   }
 
+  return { root, pivot, turn, truce, concentration, target, hp, hpRatio: unit.hpRatio }
+}
+
+export function createDioramaMiniature(unit, document, artwork = {}) {
+  const base = createDioramaBase(unit)
+  const { root, pivot } = base
+  const accent = ACCENTS[unit.side]
   const plate = mesh(pivot, 'acrylic-standee', new THREE.BoxGeometry(.77, 1.14, .042),
     new THREE.MeshStandardMaterial({ color: dioramaColor(accent), transparent: true, opacity: .45, roughness: .28, depthWrite: false }), 0, .735, -.019)
   plate.rotation.x = -.15
@@ -105,7 +115,7 @@ export function createDioramaMiniature(unit, document, artwork = {}) {
       material.needsUpdate = true
     }).catch(() => { /* The sculpted emblem remains visible when an image fails. */ })
   }
-  const entry = { root, pivot, turn, truce, concentration, target, material, hp, hpRatio: unit.hpRatio,
+  const entry = { ...base, material,
     dispose() { controller.abort(); disposeDioramaObject(root) } }
   updateDioramaMiniature(entry, unit)
   pivot.rotation.x = entry.tilt
@@ -148,8 +158,10 @@ export function animateDioramaMiniature(entry, time, yaw, reducedMotion) {
     const pulse = Math.max(0, 1 - age)
     const kind = entry.feedbackKind
     const color = kind === 'heal' ? '#46f79b' : kind === 'crit' ? '#ffd15c' : kind === 'miss' ? '#8cb5e5' : '#fc514a'
-    material.emissive.set(color)
-    material.emissiveIntensity = pulse * (kind === 'crit' ? 1.5 : .9)
+    if (material) {
+      material.emissive.set(color)
+      material.emissiveIntensity = pulse * (kind === 'crit' ? 1.5 : .9)
+    }
     if (!reducedMotion) shake = Math.sin(age * 22) * pulse * .09
   }
   pivot.position.x = shake
