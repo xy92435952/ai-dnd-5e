@@ -19,7 +19,7 @@ from typing import Any, Optional, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from schemas.exploration_activity import ExplorationActivitySummary, PendingActivityCommand
-from schemas.character_appearance import Gender, CharacterPortrait
+from schemas.character_appearance import Gender, CharacterPortrait, CharacterMiniature
 from schemas.chronicle import CharacterLegacyEntry
 from schemas.passive_whispers import SkillWhisperView
 from schemas.gameplay import CheckHelpAssist
@@ -41,6 +41,7 @@ class CharacterBrief(BaseModel):
     gender_label: str = ''
     appearance_description: str = ''
     portrait: CharacterPortrait = CharacterPortrait()
+    miniature: CharacterMiniature = CharacterMiniature()
     appearance_revision: int = 0
     presence: ScenePresence | None = None
     chronicle_legacy: list[CharacterLegacyEntry] = Field(default_factory=list)
@@ -247,6 +248,7 @@ class EntitySnapshot(BaseModel):
     name: str
     is_player: bool = False
     is_enemy:  bool = False
+    miniature: CharacterMiniature | None = None
     hp_current: int
     hp_max: int
     base_hp_max: Optional[int] = None
@@ -368,6 +370,7 @@ class CharacterDetail(BaseModel):
     gender_label: str = ''
     appearance_description: str = ''
     portrait: CharacterPortrait = CharacterPortrait()
+    miniature: CharacterMiniature = CharacterMiniature()
     appearance_revision: int = 0
 
     id: str

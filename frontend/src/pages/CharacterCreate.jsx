@@ -221,7 +221,7 @@ export default function CharacterCreate() {
   const quickProgress = useRef(null)
   const applyDraft = ({ character_request: hero, preview }) => {
     appliedPresetClassRef.current = form.char_class !== hero.char_class ? hero.char_class : null
-    setForm({ ...hero, subclass: hero.subclass || '', gender_label: hero.gender_label || '',
+    setForm({ ...hero, miniature: form.miniature ?? hero.miniature, subclass: hero.subclass || '', gender_label: hero.gender_label || '',
       multiclassEnabled: false, multiclass_class: '', multiclass_level: 1 })
     setScoreMethod('standard')
     setStandardAssigned(preview.standard_assignment)
@@ -246,7 +246,7 @@ export default function CharacterCreate() {
     const background = options.backgrounds.find(value => value === character.background || value === preset.background_zh)
     if (!cls || !race || !background) { setError('当前模组不支持此预设，请自行创建角色。'); return }
     appliedPresetClassRef.current = form.char_class !== cls ? cls : null
-    setForm({ ...character, char_class: cls, race, background, subclass: character.subclass || '',
+    setForm({ ...character, miniature: form.miniature ?? character.miniature, char_class: cls, race, background, subclass: character.subclass || '',
       gender_label: '', portrait: defaultPortrait(), multiclassEnabled: false, multiclass_class: '', multiclass_level: 1 })
     setScoreMethod('standard')
     setStandardAssigned(Object.fromEntries(Object.entries(character.ability_scores).map(([key, value]) => [key, [15, 14, 13, 12, 10, 8].indexOf(value)])))
@@ -316,6 +316,7 @@ export default function CharacterCreate() {
         gender_label:      form.gender_label,
         appearance_description: form.appearance_description || '',
         portrait:          form.portrait,
+        ...(form.miniature ? { miniature: form.miniature } : {}),
         race:              form.race,
         char_class:        form.char_class,
         subclass:          form.subclass || null,
@@ -416,7 +417,7 @@ export default function CharacterCreate() {
     setSaving(true)
     setError('')
     try {
-      progress.character ??= await charactersApi.create(hero)
+      progress.character ??= await charactersApi.create(form.miniature ? { ...hero, miniature: form.miniature } : hero)
       const char = progress.character
       setPlayerCharacter(char)
       if (isMultiplayerCreate) {

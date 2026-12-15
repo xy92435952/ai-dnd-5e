@@ -233,6 +233,9 @@
             ],
             "title": "Level"
           },
+          "miniature": {
+            "$ref": "#/components/schemas/CharacterMiniature"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -432,6 +435,9 @@
             "title": "Id",
             "type": "string"
           },
+          "miniature": {
+            "$ref": "#/components/schemas/CharacterMiniature"
+          },
           "portrait": {
             "$ref": "#/components/schemas/CharacterPortrait"
           }
@@ -473,6 +479,9 @@
             "maxLength": 40,
             "title": "Gender Label",
             "type": "string"
+          },
+          "miniature": {
+            "$ref": "#/components/schemas/CharacterMiniature"
           },
           "portrait": {
             "$ref": "#/components/schemas/CharacterPortrait"
@@ -1664,6 +1673,20 @@
         "title": "BlightPlantApplication",
         "type": "object"
       },
+      "Body_upload_characters_miniatures_upload_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_characters_miniatures_upload_post",
+        "type": "object"
+      },
       "Body_upload_module_modules_upload_post": {
         "properties": {
           "file": {
@@ -2740,6 +2763,15 @@
             ],
             "title": "Life State"
           },
+          "miniature": {
+            "$ref": "#/components/schemas/CharacterMiniature",
+            "default": {
+              "facing_deg": 0.0,
+              "finish": "paint",
+              "scale": 1.0,
+              "source": "auto"
+            }
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -3097,6 +3129,15 @@
             "title": "Level",
             "type": "integer"
           },
+          "miniature": {
+            "$ref": "#/components/schemas/CharacterMiniature",
+            "default": {
+              "facing_deg": 0.0,
+              "finish": "paint",
+              "scale": 1.0,
+              "source": "auto"
+            }
+          },
           "multiclass_info": {
             "anyOf": [
               {
@@ -3294,6 +3335,104 @@
           "awarded_at"
         ],
         "title": "CharacterLegacyEntry",
+        "type": "object"
+      },
+      "CharacterMiniature": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
+          "facing_deg": {
+            "default": 0,
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Facing Deg",
+            "type": "number"
+          },
+          "finish": {
+            "default": "paint",
+            "enum": [
+              "paint",
+              "brass",
+              "basalt",
+              "ivory"
+            ],
+            "title": "Finish",
+            "type": "string"
+          },
+          "preset_id": {
+            "anyOf": [
+              {
+                "enum": [
+                  "paladin",
+                  "fighter",
+                  "barbarian",
+                  "rogue",
+                  "ranger",
+                  "monk",
+                  "cleric",
+                  "druid",
+                  "bard",
+                  "wizard",
+                  "sorcerer",
+                  "warlock",
+                  "artificer",
+                  "keeper",
+                  "guard",
+                  "civilian",
+                  "goblin",
+                  "orc",
+                  "ogre",
+                  "skeleton",
+                  "zombie",
+                  "ghost",
+                  "wolf",
+                  "spider",
+                  "cultist",
+                  "mimic",
+                  "gelatinous_cube",
+                  "owlbear",
+                  "rat",
+                  "bat"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset Id"
+          },
+          "scale": {
+            "default": 1.0,
+            "maximum": 1.6,
+            "minimum": 0.6,
+            "title": "Scale",
+            "type": "number"
+          },
+          "source": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "preset",
+              "upload",
+              "standee"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "title": "CharacterMiniature",
         "type": "object"
       },
       "CharacterOptionsResponse": {
@@ -5486,6 +5625,9 @@
             ],
             "title": "Metamagic Choices"
           },
+          "miniature": {
+            "$ref": "#/components/schemas/CharacterMiniature"
+          },
           "module_id": {
             "title": "Module Id",
             "type": "string"
@@ -6804,6 +6946,16 @@
               }
             ],
             "title": "Life State"
+          },
+          "miniature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CharacterMiniature"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "name": {
             "title": "Name",
@@ -11805,6 +11957,40 @@
           "subject_id"
         ],
         "title": "MilestoneRequirement",
+        "type": "object"
+      },
+      "MiniatureAssetResult": {
+        "properties": {
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "string"
+          },
+          "byte_size": {
+            "title": "Byte Size",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "triangle_count": {
+            "title": "Triangle Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "asset_id",
+          "label",
+          "byte_size",
+          "triangle_count",
+          "created_at"
+        ],
+        "title": "MiniatureAssetResult",
         "type": "object"
       },
       "ModuleDetail": {
@@ -20233,6 +20419,151 @@
         "summary": "Generate Party",
         "tags": [
           "characters"
+        ]
+      }
+    },
+    "/characters/miniatures/library": {
+      "get": {
+        "operationId": "library_characters_miniatures_library_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MiniatureAssetResult"
+                  },
+                  "title": "Response Library Characters Miniatures Library Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Library",
+        "tags": [
+          "character-miniatures"
+        ]
+      }
+    },
+    "/characters/miniatures/upload": {
+      "post": {
+        "operationId": "upload_characters_miniatures_upload_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_characters_miniatures_upload_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MiniatureAssetResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload",
+        "tags": [
+          "character-miniatures"
+        ]
+      }
+    },
+    "/characters/miniatures/{asset_id}": {
+      "delete": {
+        "operationId": "delete_characters_miniatures__asset_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete",
+        "tags": [
+          "character-miniatures"
+        ]
+      },
+      "get": {
+        "operationId": "download_characters_miniatures__asset_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "model/gltf-binary": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "304": {
+            "description": "The caller still has access to the cached model."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download",
+        "tags": [
+          "character-miniatures"
         ]
       }
     },

@@ -7,8 +7,10 @@ from uuid import UUID
 from fastapi import HTTPException
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from models import PortraitAsset
-from schemas.character_appearance import CharacterAppearance, CharacterPortrait
+from sqlalchemy import select
+
+from models import MiniatureAsset, PortraitAsset
+from schemas.character_appearance import CharacterAppearance, CharacterPortrait, CharacterMiniature
 from schemas.entity_visual import ENTITY_ART_ASSETS
 
 CATALOG = json.loads((Path(__file__).parents[1] / 'data/character_art_catalog.json').read_text(encoding='utf-8'))
@@ -23,11 +25,19 @@ def appearance_fields(character):
         'gender_label': getattr(character, 'gender_label', None) or '',
         'appearance_description': getattr(character, 'appearance_description', None) or '',
         'portrait': getattr(character, 'portrait', None) or CharacterPortrait().model_dump(),
+        'miniature': getattr(character, 'miniature', None) or CharacterMiniature().model_dump(),
         'appearance_revision': getattr(character, 'appearance_revision', None) or 0,
     }
 
 
 async def validate_appearance(value: CharacterAppearance, db, user_id, *, character=None):
+    miniature = value.miniature
+    if miniature.source == 'upload':
+        owner = await db.scalar(select(MiniatureAsset.user_id).where(MiniatureAsset.id == miniature.asset_id))
+        current = getattr(character, 'miniature', None) or {}
+        attached = current.get('source') == 'upload' and current.get('asset_id') == miniature.asset_id
+        if owner is None or (owner != user_id and not attached):
+            raise HTTPException(403, '无权使用这枚自设棋子')
     portrait = value.portrait
     if portrait.source == 'builtin':
         asset = ASSETS.get(portrait.asset_id)

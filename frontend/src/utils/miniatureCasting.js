@@ -19,6 +19,7 @@ export function studioEnvironment(renderer, scene) {
 }
 
 export function updateSculptAppearance(entry, spec) {
+  entry.spec = spec
   const finish = spec.finish || 'paint'
   if (entry.finish !== finish) {
     restoreFlash(entry)
@@ -26,6 +27,8 @@ export function updateSculptAppearance(entry, spec) {
     entry.finish = finish
   }
   entry.pose.scale.setScalar(spec.scale ?? 1)
+  entry.body.rotation.y = spec.facingOffset || 0
+  if (entry.label) entry.label.position.y = entry.tilt ? .98 : .38 + entry.body.userData.modelHeight * entry.pose.scale.y
 }
 
 export function createSculptedBattleMiniature(unit, spec = unit.miniature, { custom, reflections } = {}) {
@@ -37,26 +40,52 @@ export function createSculptedBattleMiniature(unit, spec = unit.miniature, { cus
   pose.position.y = .162
   entry.facingYaw = spec.facingYaw ?? unit.facingYaw ?? T.MathUtils.degToRad(unit.facing || 0)
   pose.rotation.y = entry.facingYaw
-  entry.rig = custom ? null : body.getObjectByName(preset)
-  pose.add(body)
   entry.pivot.add(pose)
-  // The battle renderer owns one reflection map. Keep it off the terrain
-  // and detach it from every casting before disposal or a mode swap.
-  if (reflections) body.traverse(node => {
-    if (!node.material?.isMeshStandardMaterial) return
-    node.material.envMap = reflections
-    node.material.envMapIntensity = node.material.metalness > .4 ? .46 : .16
-  })
-  entry.body = body
   entry.pose = pose
-  entry.dispose = () => {
+
+  // A prototype import is borrowed from the foundry. Downloaded models
+  // belong to this piece and must be freed even if the fetch finishes late.
+  function releaseBody() {
+    if (!entry.body) return
     restoreFlash(entry)
-    if (reflections) body.traverse(node => {
+    if (reflections) entry.body.traverse(node => {
       if (node.material?.envMap === reflections) node.material.envMap = null
     })
-    body.removeFromParent()
-    if (!custom) disposeModel(body)
+    entry.body.removeFromParent()
+    if (entry.body !== custom) disposeModel(entry.body)
+    entry.body = null
+    entry.rig = null
+  }
+  function mount(model, rig) {
+    releaseBody()
+    entry.body = model
+    entry.rig = rig
+    entry.finish = null
+    if (reflections) model.traverse(node => {
+      if (!node.material?.isMeshStandardMaterial) return
+      node.material.envMap = reflections
+      node.material.envMapIntensity = node.material.metalness > .4 ? .46 : .16
+    })
+    pose.add(model)
+  }
+  mount(body, custom ? null : body.getObjectByName(preset))
+  entry.dispose = () => {
+    entry.request?.abort()
+    releaseBody()
     disposeDioramaObject(entry.root)
+  }
+  entry.loadAsset = async (assetId, load) => {
+    const controller = new AbortController()
+    entry.request?.abort()
+    entry.request = controller
+    const model = await load(assetId, controller.signal)
+    if (controller.signal.aborted) {
+      disposeModel(model)
+      return
+    }
+    mount(model, null)
+    updateSculptAppearance(entry, entry.spec)
+    entry.root.updateMatrixWorld(true)
   }
   updateSculptAppearance(entry, spec)
   return entry

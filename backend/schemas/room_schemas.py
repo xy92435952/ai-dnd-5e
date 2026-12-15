@@ -2,6 +2,7 @@
 from typing import Optional, List
 from datetime import datetime
 from pydantic import BaseModel, Field
+from schemas.character_appearance import CharacterMiniature
 from schemas.gameplay import RulesProfile
 
 
@@ -92,6 +93,7 @@ class AiCompanionInfo(BaseModel):
     gender: str = 'unspecified'
     gender_label: str = ''
     portrait: Optional[dict] = None
+    miniature: CharacterMiniature = Field(default_factory=CharacterMiniature)
     appearance_revision: int = 0
     id: str
     name: str

@@ -7,6 +7,7 @@ import { CHARACTER_ART, ART_RACES, defaultPortrait, portraitAsset } from '../../
 import { charactersApi } from '../../api/client'
 
 vi.mock('../../api/client', () => ({ charactersApi: {
+  miniatureLibrary: vi.fn(), uploadMiniature: vi.fn(), deleteMiniature: vi.fn(),
   uploadPortrait: vi.fn(), portraitBlob: vi.fn(), portraitLibrary: vi.fn(),
   updateAppearance: vi.fn(), get: vi.fn(), deletePortrait: vi.fn(),
 } }))
@@ -19,6 +20,62 @@ function Editor({ change = () => {} }) {
 }
 
 describe('character appearance', () => {
+  it('configures all 30 sculpts without WebGL and clears the binding for standees', () => {
+    const change = vi.fn()
+    render(<Editor change={change} />)
+    fireEvent.click(screen.getByText('✦ 棋子铸造工坊'))
+    expect(screen.getByText(/当前设备无法预览/)).toBeVisible()
+    fireEvent.click(screen.getByText('内置雕像'))
+    const preset = screen.getByLabelText('雕像预设')
+    expect(preset.options).toHaveLength(30)
+    fireEvent.change(preset, { target: { value: 'wizard' } })
+    fireEvent.click(screen.getByText('暗金古铜'))
+    fireEvent.change(screen.getByLabelText('棋子尺寸'), { target: { value: '1.25' } })
+    fireEvent.change(screen.getByLabelText('正面校准'), { target: { value: '-41' } })
+    expect(change.mock.lastCall[0].miniature).toEqual({ source: 'preset', preset_id: 'wizard',
+      asset_id: null, finish: 'brass', scale: 1.25, facing_deg: -41 })
+    fireEvent.click(screen.getByText('2.5D 立牌'))
+    expect(change.mock.lastCall[0].miniature).toMatchObject({ source: 'standee', preset_id: null, asset_id: null })
+    expect(charactersApi.miniatureLibrary).not.toHaveBeenCalled()
+  })
+
+  it('uploads from the sheet, manages the library and saves the bound finish', async () => {
+    const saved = vi.fn()
+    charactersApi.miniatureLibrary.mockResolvedValue([{ asset_id: 'old', label: '旧棋子', triangle_count: 2 }])
+    charactersApi.uploadMiniature.mockResolvedValue({ asset_id: 'new', label: '星术师', triangle_count: 3 })
+    charactersApi.updateAppearance.mockResolvedValue({ appearance_revision: 9 })
+    render(<CharacterAppearanceSettings character={{ id: 'hero', char_class: 'Bard', appearance_revision: 8,
+      portrait: defaultPortrait() }} onSaved={saved} />)
+    for (const title of ['编辑性别与形象', '✦ 棋子铸造工坊', '我的 GLB']) fireEvent.click(screen.getByText(title))
+    fireEvent.click(await screen.findByText('旧棋子 · 2 面'))
+    expect(screen.getByText('删除')).toBeDisabled()
+    const input = screen.getByLabelText('上传自设 GLB')
+    fireEvent.change(input, { target: { files: [new File(['x'], 'art.png')] } })
+    expect(await screen.findByText('请选择 .glb 文件')).toBeVisible()
+    expect(charactersApi.uploadMiniature).not.toHaveBeenCalled()
+    const json = new TextEncoder().encode('{"asset":{"version":"2.0"},"meshes":[{}]}')
+    const bytes = new ArrayBuffer(json.length + 20)
+    new Uint32Array(bytes, 0, 5).set([0x46546c67, 2, bytes.byteLength, json.length, 0x4e4f534a])
+    new Uint8Array(bytes, 20).set(json)
+    const file = new File([bytes], 'star.glb')
+    Object.defineProperty(file, 'arrayBuffer', { value: async () => bytes })
+    fireEvent.drop(input.parentElement, { dataTransfer: { files: [file] } })
+    expect(await screen.findByText('星术师 · 3 面')).toHaveAttribute('aria-pressed', 'true')
+    expect(charactersApi.uploadMiniature).toHaveBeenCalledWith(file, expect.any(AbortSignal))
+    fireEvent.click(screen.getAllByText('删除').find(button => !button.disabled))
+    fireEvent.click(screen.getByText('确认删除'))
+    await waitFor(() => expect(screen.queryByText('旧棋子 · 2 面')).not.toBeInTheDocument())
+    expect(charactersApi.deleteMiniature).toHaveBeenCalledWith('old', expect.any(AbortSignal))
+    fireEvent.click(screen.getByText('旧化象牙石膏'))
+    fireEvent.click(screen.getByText('保存角色形象'))
+    await waitFor(() => expect(saved).toHaveBeenCalledWith({ appearance_revision: 9 }))
+    expect(charactersApi.updateAppearance).toHaveBeenCalledWith('hero', expect.objectContaining({
+      expected_appearance_revision: 8, miniature: expect.objectContaining({
+        source: 'upload', asset_id: 'new', preset_id: null, finish: 'ivory',
+      }),
+    }))
+  })
+
   it('keeps the local picker enabled while the remote library is waiting', async () => {
     let finish
     charactersApi.portraitLibrary.mockImplementation(() => new Promise(resolve => { finish = resolve }))

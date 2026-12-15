@@ -245,6 +245,7 @@ async def build_player_character(*, db, req: CreateCharacterRequest, user_id, sp
         gender_label=req.gender_label,
         appearance_description=req.appearance_description,
         portrait=req.portrait.model_dump(),
+        miniature=req.miniature.model_dump(),
         chronicle_legacy=inherited_legacy,
         user_id=user_id,
         is_player=True,

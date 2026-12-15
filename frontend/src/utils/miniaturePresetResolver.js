@@ -52,19 +52,26 @@ function portraitPreset(id) {
 }
 
 export function resolveMiniatureSpec(entity, { mode = 'hybrid', candidate } = {}) {
-  if (!entity || mode === 'standee' || (mode === 'mixed' && (entity.is_enemy || entity.side === 'enemy'))) return { format: 'card' }
-  if (candidate) return candidate
+  if (!entity || mode === 'standee') return { format: 'card' }
   const custom = entity.miniature
+  const upload = custom?.source === 'upload' && custom.asset_id
+  if (custom?.source === 'standee' || (!upload && mode === 'mixed' && (entity.is_enemy || entity.side === 'enemy'))) {
+    return { format: 'card' }
+  }
+  if (candidate) return candidate
   if (custom?.format === 'card' || custom === 'card' || custom === 'standee') return { format: 'card' }
   const preset = keys.get(normalize(typeof custom === 'string' ? custom : custom?.preset ?? custom?.preset_id ?? custom?.key))
     || portraitPreset(entity.portrait?.asset_id)
     || match(entity.char_class) || match(entity.type) || match(entity.creature_type)
     || match(entity.name) || (entity.true_name_revealed !== false && match(entity.true_name))
+    || (upload && 'fighter')
   if (!preset) return { format: 'card' }
   const spec = { format: 'sculpt', preset: preset === 'gelatinous_cube' ? 'mimic' : preset }
   if (preset === 'gelatinous_cube' || (preset === 'mimic' && custom?.variant === 'cube')) spec.variant = 'cube'
   if (['paint', 'brass', 'basalt', 'ivory'].includes(custom?.finish)) spec.finish = custom.finish
   if (Number.isFinite(custom?.scale)) spec.scale = Math.max(.6, Math.min(1.6, custom.scale))
+  if (upload) spec.assetId = upload
+  if (Number.isFinite(custom?.facing_deg)) spec.facingOffset = custom.facing_deg * Math.PI / 180
   if (Number.isFinite(custom?.facingYaw)) spec.facingYaw = custom.facingYaw
   return spec
 }

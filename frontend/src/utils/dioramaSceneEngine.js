@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { animateSculpt, createSculptedBattleMiniature, studioEnvironment, updateSculptAppearance } from './miniatureCasting'
+import { loadMiniatureAsset } from './miniatureAsset'
 import { resolveMiniatureSpec } from './miniaturePresetResolver'
 import { detectWebGlTier } from './combatRendererMode'
 import { TABLETOP_HEIGHT_PER_FOOT } from './combatSceneViewModel'
@@ -153,7 +154,7 @@ function buildOverlays(model) {
 export function createDioramaSceneEngine({
   canvas, rendererFactory = options => new THREE.WebGLRenderer(options), artwork,
   requestFrame = callback => requestAnimationFrame(callback), cancelFrame = id => cancelAnimationFrame(id),
-  onFrame, onError, reducedMotion = false, webGlTier = detectWebGlTier(),
+  onFrame, onError, reducedMotion = false, webGlTier = detectWebGlTier(), loadMiniature = loadMiniatureAsset,
 } = {}) {
   const hardwareGraphics = webGlTier !== 'caveat'
   const renderer = rendererFactory({ canvas, antialias: hardwareGraphics, alpha: true,
@@ -313,7 +314,7 @@ export function createDioramaSceneEngine({
         ? unit.miniature : resolveMiniatureSpec(unit.entity, { mode, candidate: unit.presetCandidate })
       const sculpted = spec.format === 'sculpt'
       const appearance = JSON.stringify([unit.side, unit.tokenLabel, spec.format,
-        ...(sculpted ? [spec.preset, spec.variant] : [unit.art, unit.name])])
+        ...(sculpted ? [spec.preset, spec.variant, spec.assetId] : [unit.art, unit.name])])
       let entry = miniatures.get(unit.id)
       if (!entry || entry.appearance !== appearance) {
         entry?.dispose()
@@ -321,6 +322,11 @@ export function createDioramaSceneEngine({
           if (environment === undefined) environment = studioEnvironment(renderer)
           entry = createSculptedBattleMiniature(unit, spec, { reflections: environment?.texture })
           placeDioramaMiniature(entry, unit)
+          if (spec.assetId) {
+            // Keep the deterministic fallback and the original base if access
+            // was revoked, the download failed, or the model cannot be decoded.
+            entry.loadAsset(spec.assetId, loadMiniature).catch(() => {})
+          }
         } else entry = createDioramaMiniature(unit, canvas.ownerDocument, artwork)
         entry.appearance = appearance
         miniatures.set(unit.id, entry)
@@ -333,7 +339,6 @@ export function createDioramaSceneEngine({
       } else updateDioramaMiniature(entry, unit)
       if (sculpted) {
         updateSculptAppearance(entry, spec)
-        if (entry.label) entry.label.position.y = entry.tilt ? .98 : .38 + entry.body.userData.modelHeight * entry.pose.scale.y
         entry.facingYaw = unit.facingYaw ?? entry.facingYaw
         if (unit.attackId != null && unit.attackId !== entry.attackId) {
           entry.attackId = unit.attackId

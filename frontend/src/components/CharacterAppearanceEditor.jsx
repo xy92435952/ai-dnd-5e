@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { charactersApi } from '../api/client'
 import { CHARACTER_ART, BUILTIN_ART, ART_RACES, GENDERS, changeGender, chooseBuiltin, defaultPortrait, portraitAsset, portraitCrop } from '../utils/characterArt'
 import CharacterPortrait from './CharacterPortrait'
+import CharacterMiniatureEditor from './CharacterMiniatureEditor'
 import EntityMedallion from './EntityMedallion'
 import PortraitGenerator from './PortraitGenerator'
 import { classKey } from './Crests'
@@ -12,6 +13,7 @@ const PAGE_SIZE = 8
 
 export default function CharacterAppearanceEditor({ value, onChange, disabled = false, onBusyChange, backstory }) {
   const [busy, setBusy] = useState(false)
+  const [busyLabel, setBusyLabel] = useState('图片')
   const [error, setError] = useState('')
   const [library, setLibrary] = useState(null)
   const [libraryBusy, setLibraryBusy] = useState(false)
@@ -38,8 +40,12 @@ export default function CharacterAppearanceEditor({ value, onChange, disabled = 
   const pageCount = Math.max(1, Math.ceil(filteredArt.length / PAGE_SIZE))
   const currentPage = Math.min(page, pageCount - 1)
   const visibleArt = filteredArt.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE)
-  const update = fields => onChange({ ...value, ...fields })
-  const run = async action => {
+  // A file upload can finish after another step-one field (e.g. name) changed.
+  const latestValue = useRef(value)
+  useEffect(() => { latestValue.current = value }, [value])
+  const update = fields => onChange({ ...latestValue.current, ...fields })
+  const run = async (action, label = '图片') => {
+    setBusyLabel(label)
     setBusy(true); onBusyChange?.(true); setError('')
     try { await action() } catch (e) { setError(e.message || '图片操作失败，请重试') }
     finally { setBusy(false); onBusyChange?.(false) }
@@ -77,6 +83,8 @@ export default function CharacterAppearanceEditor({ value, onChange, disabled = 
   }
   return <section className="appearance-editor" aria-label="性别与角色形象" aria-busy={busy}>
     <div className="appearance-heading"><div><h3>你的角色形象</h3><p>选一张基础立绘，或导入属于自己的冒险者。</p></div></div>
+    <CharacterMiniatureEditor character={value} onChange={miniature => update({ miniature })}
+      disabled={locked} run={run} />
     <div className="appearance-layout">
       <div className="appearance-preview">
         <CharacterPortrait entity={value} />
@@ -152,7 +160,7 @@ export default function CharacterAppearanceEditor({ value, onChange, disabled = 
               onChange={e => update({ portrait: { ...portrait, crop: { ...portraitCrop(value), [key]: Number(e.target.value) } } })} /></label>)}
           <button type="button" onClick={() => update({ portrait: { ...portrait, crop: { ...(asset.crop || defaultPortrait().crop) } } })}>重置裁切</button>
         </fieldset>}
-        {busy && <p role="status">正在处理图片…</p>}
+        {busy && <p role="status">正在处理{busyLabel}…</p>}
         {error && <p role="alert" className="appearance-error">{error}</p>}
       </div>
     </div>

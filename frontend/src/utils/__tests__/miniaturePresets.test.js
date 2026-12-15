@@ -8,6 +8,14 @@ import { animateSculpt, createSculptedBattleMiniature, studioEnvironment, update
 import { readCombatMiniatureMode, saveCombatMiniatureMode } from '../combatRendererMode'
 
 describe('production miniature library', () => {
+  it('keeps a deterministic upload placeholder and obeys the standee override', () => {
+    const entity = { char_class: 'Bard', miniature: { source: 'upload', asset_id: 'model', finish: 'brass', facing_deg: -90 } }
+    expect(resolveMiniatureSpec(entity)).toMatchObject({ preset: 'bard', assetId: 'model',
+      finish: 'brass', facingOffset: -Math.PI / 2 })
+    expect(resolveMiniatureSpec(entity, { mode: 'standee' })).toEqual({ format: 'card' })
+    expect(resolveMiniatureSpec({ ...entity, miniature: { source: 'standee' } })).toEqual({ format: 'card' })
+  })
+
   it('resolves every hero and world portrait and matches bilingual class names', () => {
     expect(SCULPT_PRESETS.length).toBeGreaterThanOrEqual(27)
     expect([...SCULPT_PRESETS].sort()).toEqual(Object.keys(miniatureLabels).sort())

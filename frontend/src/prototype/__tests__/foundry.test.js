@@ -117,10 +117,12 @@ describe('local GLB fitting and paint', () => {
     const colors = new Set()
     original.body.traverse(o => { if (o.material) colors.add(o.material.color.getHex()) })
     expect(colors.size).toBe(2)
+    original.pose.userData.unitId = 'forged'
     const data = await bakeModel(original.pose)
     original.dispose()
     expect(data.byteLength).toBeLessThan(MAX_GLB_BYTES)
     const imported = await readModel({ name: '罗恩.glb', size: data.byteLength, arrayBuffer: async() => new Uint8Array(data).slice().buffer })
+    imported.traverse(node => expect(node.userData.unitId).toBeUndefined())
     const piece = makePiece({ ...unit, format: 'custom' }, null, imported)
     piece.root.updateMatrixWorld()
     const box = new T.Box3().setFromObject(piece.body, true)

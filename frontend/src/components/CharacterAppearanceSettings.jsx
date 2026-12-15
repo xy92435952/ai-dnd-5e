@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import ModalDialog from './ModalDialog'
 import { charactersApi } from '../api/client'
 import CharacterAppearanceEditor from './CharacterAppearanceEditor'
 
@@ -14,6 +15,7 @@ export default function CharacterAppearanceSettings({ character, onSaved }) {
         gender: draft.gender || 'unspecified', gender_label: draft.gender_label || '',
         appearance_description: draft.appearance_description || '',
         portrait: draft.portrait,
+        ...(draft.miniature ? { miniature: draft.miniature } : {}),
         expected_appearance_revision: draft.appearance_revision || 0,
       })
       onSaved(updated); setDraft(null); setNotice('外观已保存，队友会同步看到更新。')
@@ -22,7 +24,8 @@ export default function CharacterAppearanceSettings({ character, onSaved }) {
   }
   return <div className="character-appearance-settings">
     {!draft && <button type="button" className="btn-ghost character-appearance-trigger" onClick={() => { setDraft(character); setNotice('') }}>编辑性别与形象</button>}
-    {draft && <>
+    {draft && <ModalDialog label="编辑角色形象与棋子" className="miniature-settings"
+      onClose={() => { if (!busy && !uploading) setDraft(null) }}>
       <CharacterAppearanceEditor value={draft} onChange={setDraft} disabled={busy} onBusyChange={setUploading} />
       <div className="appearance-actions">
         <button type="button" className="btn-gold" disabled={busy || uploading} onClick={save}>{busy ? '保存中…' : '保存角色形象'}</button>
@@ -34,7 +37,8 @@ export default function CharacterAppearanceSettings({ character, onSaved }) {
           finally { setBusy(false) }
         }}>重新加载外观</button>
       </div>
-    </>}
-    {notice && <p className="character-appearance-notice" role="status">{notice}</p>}
+      {notice && <p className="character-appearance-notice" role="status">{notice}</p>}
+    </ModalDialog>}
+    {!draft && notice && <p className="character-appearance-notice" role="status">{notice}</p>}
   </div>
 }

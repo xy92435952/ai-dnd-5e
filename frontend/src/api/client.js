@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { createMiniatureApi } from './miniatures'
 import { createCharacterCommands } from './characterCommands'
 import { createAdventureCommands } from './adventureCommands'
 import { createAdventureActionStream } from './adventureActionStream'
@@ -117,6 +118,7 @@ export const feedbackApi = {
 }
 
 export const charactersApi = {
+  ...createMiniatureApi(api),
   quickDraft: (data, signal) => api.post('/characters/quick-draft', data, { signal }),
   veterans: signal => api.get('/characters/veterans', { signal }),
   updateAppearance: (id, data) => api.patch(`/characters/${id}/appearance`, data),

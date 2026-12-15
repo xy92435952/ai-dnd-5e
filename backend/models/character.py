@@ -20,6 +20,7 @@ class Character(Base):
     gender_label = Column(String(40), nullable=True)
     appearance_description = Column(Text, nullable=True)
     portrait = Column(JSON, nullable=True)
+    miniature = Column(JSON, nullable=True)
     appearance_revision = Column(Integer, nullable=False, default=0, server_default='0')
 
     # ── 基础属性 ───────────────────────────────────────────

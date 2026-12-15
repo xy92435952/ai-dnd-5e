@@ -69,6 +69,8 @@ vi.mock('../../components/character-create/CharacterCreateStepBasics', () => ({
       >
         填充基础信息
       </button>
+      <button type="button" onClick={() => ctx.setForm(previous => ({ ...previous,
+        miniature: { source: 'preset', preset_id: 'guard', finish: 'basalt' } }))}>指定守卫棋子</button>
       <button type="button" onClick={() => ctx.setForm(form => ({ ...form, name: 'Mira', race: '人类',
         char_class: '术士', level: 3, metamagic_choices: [] }))}>填写待选超魔术士</button>
       <button type="button" onClick={() => ctx.setForm(form => ({ ...form,
@@ -268,6 +270,7 @@ describe('CharacterCreate shell polish', () => {
   it.each(starterCharacters)('creates the editable $label preset without clearing choices during the class change', async preset => {
     optionsMock.mockResolvedValue(starterOptions)
     renderCreate()
+    fireEvent.click(await screen.findByRole('button', { name: '指定守卫棋子' }))
     fireEvent.click(await screen.findByRole('button', { name: preset.label }))
     await waitFor(() => expect(screen.getByLabelText(`英雄预览：${preset.character.name}`)).toBeTruthy())
     fireEvent.click(screen.getByRole('button', { name: /能力值/ }))
@@ -277,6 +280,7 @@ describe('CharacterCreate shell polish', () => {
     fireEvent.click(screen.getByRole('button', { name: /确认并选择队伍/ }))
     await waitFor(() => expect(createMock).toHaveBeenCalledWith(expect.objectContaining({
       name: preset.character.name, ability_scores: preset.character.ability_scores,
+      miniature: { source: 'preset', preset_id: 'guard', finish: 'basalt' },
       proficient_skills: preset.character.proficient_skills, known_spells: preset.character.known_spells,
       cantrips: preset.character.cantrips, bonus_languages: preset.character.bonus_languages,
       subclass: preset.character.subclass,

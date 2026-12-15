@@ -1,4 +1,6 @@
+from datetime import datetime
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -25,12 +27,51 @@ class CharacterPortrait(BaseModel):
         return self
 
 
+MiniatureSource = Literal['auto', 'preset', 'upload', 'standee']
+MiniatureFinish = Literal['paint', 'brass', 'basalt', 'ivory']
+MiniaturePreset = Literal[
+    'paladin', 'fighter', 'barbarian', 'rogue', 'ranger', 'monk', 'cleric', 'druid',
+    'bard', 'wizard', 'sorcerer', 'warlock', 'artificer', 'keeper', 'guard', 'civilian',
+    'goblin', 'orc', 'ogre', 'skeleton', 'zombie', 'ghost', 'wolf', 'spider', 'cultist',
+    'mimic', 'gelatinous_cube', 'owlbear', 'rat', 'bat',
+]
+
+
+class CharacterMiniature(BaseModel):
+    model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
+    source: MiniatureSource = 'auto'
+    preset_id: MiniaturePreset | None = None
+    asset_id: str | None = Field(default=None, max_length=36)
+    finish: MiniatureFinish = 'paint'
+    scale: float = Field(default=1.0, ge=.6, le=1.6, strict=True)
+    facing_deg: float = Field(default=0, ge=-180, le=180, strict=True)
+
+    @model_validator(mode='after')
+    def validate_binding(self):
+        if (self.source == 'preset') != (self.preset_id is not None):
+            raise ValueError('仅指定内置棋子时需要预设编号')
+        if (self.source == 'upload') != (self.asset_id is not None):
+            raise ValueError('仅使用自设棋子时需要模型编号')
+        if self.asset_id is not None:
+            self.asset_id = str(UUID(self.asset_id))
+        return self
+
+
+class MiniatureAssetResult(BaseModel):
+    asset_id: str
+    label: str
+    byte_size: int
+    triangle_count: int
+    created_at: datetime
+
+
 class CharacterAppearance(BaseModel):
     model_config = ConfigDict(extra='forbid')
     gender: Gender = 'unspecified'
     gender_label: str = Field(default='', max_length=40)
     appearance_description: str = Field(default='', max_length=1800)
     portrait: CharacterPortrait = Field(default_factory=CharacterPortrait)
+    miniature: CharacterMiniature = Field(default_factory=CharacterMiniature)
 
     @model_validator(mode='after')
     def normalize_label(self):

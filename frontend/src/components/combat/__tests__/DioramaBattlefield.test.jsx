@@ -5,6 +5,7 @@ import CombatStage from '../CombatStage'
 import { detectWebGlSupport, detectWebGlTier } from '../../../utils/combatRendererMode'
 import { createDioramaSceneEngine } from '../../../utils/dioramaSceneEngine'
 import { buildCombatSceneViewModel } from '../../../utils/combatSceneViewModel'
+import { fitMiniature } from '../../../utils/miniatureModels'
 import { FALLEN_STANDEE_ANGLE } from '../../../utils/dioramaMiniatures'
 
 const bounds = { top: 0, left: 0, width: 900, height: 580, right: 900, bottom: 580 }
@@ -30,13 +31,13 @@ function mockArtwork() {
     load: vi.fn(async () => new THREE.Texture()) }
 }
 
-function engineHarness() {
+function engineHarness(loadMiniature) {
   const canvas = document.createElement('canvas')
   vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(bounds)
   const renderer = mockRenderer()
   const artwork = mockArtwork()
   const requestFrame = vi.fn(() => 33), cancelFrame = vi.fn()
-  const engine = createDioramaSceneEngine({ canvas, rendererFactory: () => renderer, artwork, requestFrame, cancelFrame })
+  const engine = createDioramaSceneEngine({ canvas, loadMiniature, rendererFactory: () => renderer, artwork, requestFrame, cancelFrame })
   engine.resize(bounds.width, bounds.height)
   return { engine, renderer, artwork, requestFrame, cancelFrame }
 }
@@ -49,6 +50,47 @@ afterEach(() => {
 })
 
 describe('DioramaBattlefield', () => {
+  it('replaces only the placeholder, honors late finish changes and frees canceled imports', async () => {
+    let deliver
+    const load = vi.fn(() => new Promise(resolve => { deliver = resolve }))
+    const { engine } = engineHarness(load)
+    const view = (asset_id, finish = 'paint', miniatureMode = 'hybrid') => buildCombatSceneViewModel({
+      ...props, miniatureMode, entities: { ...props.entities, hero: {
+        ...props.entities.hero, char_class: 'Wizard', miniature: { source: 'upload', asset_id, scale: 1.3, finish, facing_deg: 90 },
+      } },
+    })
+    engine.setModel(view('a'))
+    const hero = engine.scene.getObjectByName('miniatures').children.find(n => n.userData.unitId === 'hero')
+    const figure = hero.getObjectByName('painted-figure')
+    const old = vi.spyOn(figure.getObjectByName('wizard').getObjectByProperty('isMesh', true).geometry, 'dispose')
+    expect(load).toHaveBeenCalledWith('a', expect.any(AbortSignal))
+    engine.setModel(view('a', 'ivory'))
+    expect(load).toHaveBeenCalledOnce()
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(.5, 1, .5), new THREE.MeshStandardMaterial())
+    const release = vi.spyOn(mesh.material, 'dispose')
+    const model = fitMiniature(mesh)
+    deliver(model)
+    await waitFor(() => expect(old).toHaveBeenCalledOnce())
+    expect(figure.children[0]).toBe(model)
+    expect(figure.scale.y).toBeCloseTo(1.3)
+    expect(model.rotation.y).toBeCloseTo(Math.PI / 2)
+    expect(mesh.material.metalness).toBeCloseTo(.085)
+    expect(hero.getObjectByName('turn-runes').visible).toBe(true)
+    expect(new THREE.Box3().setFromObject(figure).min.y).toBeCloseTo(.162)
+    engine.setModel(view('b'))
+    expect(release).toHaveBeenCalledOnce()
+    expect(load).toHaveBeenCalledTimes(2)
+    const signal = load.mock.lastCall[1]
+    engine.setModel(view('b', 'paint', 'standee'))
+    expect(signal.aborted).toBe(true)
+    const late = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())
+    const freed = vi.spyOn(late.geometry, 'dispose')
+    deliver(fitMiniature(late))
+    await waitFor(() => expect(freed).toHaveBeenCalledOnce())
+    engine.dispose()
+    expect(freed).toHaveBeenCalledOnce()
+  })
+
   it('opens the compatibility tier when strict WebGL contexts are rejected', async () => {
     const loseContext = vi.fn()
     const context = { getExtension: name => name === 'WEBGL_lose_context' ? { loseContext } : null }

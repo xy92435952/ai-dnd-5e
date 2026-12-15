@@ -107,6 +107,23 @@ def test_feedback_upgrade_after_runtime_table_creation(migration_db):
     assert migration_db.scalar(sa.select(reports.c.comment)) == 'great'
 
 
+def test_miniature_upgrade_after_runtime_compat_patch(migration_db):
+    config = migration_config(migration_db)
+    command.upgrade(config, '20261214_0012_feedback')
+    seed_legacy_save(migration_db)
+    migration_db.exec_driver_sql('ALTER TABLE characters ADD COLUMN miniature JSON')
+    assets = Base.metadata.tables['miniature_assets']
+    assets.create(migration_db)
+    migration_db.execute(sa.text("INSERT INTO users (id, username, password_hash) VALUES ('u', 'test', 'unused')"))
+    migration_db.execute(assets.insert().values(
+        id='model', user_id='u', label='Figure', glb_data=b'xyz', byte_size=3, triangle_count=1))
+    command.upgrade(config, 'head')
+    assert_current_schema(migration_db)
+    assert_legacy_save(migration_db)
+    assert migration_db.scalar(sa.select(assets.c.glb_data)) == b'xyz'
+    assert migration_db.scalar(sa.text("SELECT miniature FROM characters WHERE id='hero'")) is None
+
+
 def test_stamped_baseline_preserves_existing_data(migration_db):
     config = migration_config(migration_db)
     command.upgrade(config, BASELINE)

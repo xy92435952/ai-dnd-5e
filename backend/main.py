@@ -84,7 +84,9 @@ app.include_router(character_observation_router)
 app.include_router(character_features_router)
 app.include_router(character_spell_effects_router)
 from api.character_art import router as character_art_router
+from api.character_miniatures import router as character_miniatures_router
 app.include_router(character_art_router)
+app.include_router(character_miniatures_router)
 app.include_router(characters_router)
 app.include_router(game_router)
 app.include_router(combat_router)

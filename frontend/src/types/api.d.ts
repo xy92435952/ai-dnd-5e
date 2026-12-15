@@ -104,6 +104,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/characters/miniatures/library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Library */
+        get: operations["library_characters_miniatures_library_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/characters/miniatures/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload */
+        post: operations["upload_characters_miniatures_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/characters/miniatures/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download */
+        get: operations["download_characters_miniatures__asset_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete */
+        delete: operations["delete_characters_miniatures__asset_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/characters/options": {
         parameters: {
             query?: never;
@@ -2987,6 +3039,7 @@ export interface components {
             id: string;
             /** Level */
             level?: number | null;
+            miniature?: components["schemas"]["CharacterMiniature"];
             /** Name */
             name: string;
             /** Portrait */
@@ -3065,6 +3118,7 @@ export interface components {
             gender_label: string;
             /** Id */
             id: string;
+            miniature?: components["schemas"]["CharacterMiniature"];
             portrait?: components["schemas"]["CharacterPortrait"];
         };
         /** AppearanceUpdate */
@@ -3087,6 +3141,7 @@ export interface components {
              * @default
              */
             gender_label: string;
+            miniature?: components["schemas"]["CharacterMiniature"];
             portrait?: components["schemas"]["CharacterPortrait"];
         };
         /** ApproachCandidate */
@@ -3505,6 +3560,11 @@ export interface components {
             /** Snapshot Fingerprint */
             snapshot_fingerprint: string;
         };
+        /** Body_upload_characters_miniatures_upload_post */
+        Body_upload_characters_miniatures_upload_post: {
+            /** File */
+            file: string;
+        };
         /** Body_upload_module_modules_upload_post */
         Body_upload_module_modules_upload_post: {
             /** File */
@@ -3840,6 +3900,15 @@ export interface components {
             level: number;
             /** Life State */
             life_state?: string | null;
+            /**
+             * @default {
+             *       "facing_deg": 0,
+             *       "finish": "paint",
+             *       "scale": 1,
+             *       "source": "auto"
+             *     }
+             */
+            miniature: components["schemas"]["CharacterMiniature"];
             /** Name */
             name: string;
             /**
@@ -4026,6 +4095,15 @@ export interface components {
             languages: string[];
             /** Level */
             level: number;
+            /**
+             * @default {
+             *       "facing_deg": 0,
+             *       "finish": "paint",
+             *       "scale": 1,
+             *       "source": "auto"
+             *     }
+             */
+            miniature: components["schemas"]["CharacterMiniature"];
             /** Multiclass Info */
             multiclass_info?: {
                 [key: string]: unknown;
@@ -4121,6 +4199,35 @@ export interface components {
             summary: string;
             /** Title */
             title: string;
+        };
+        /** CharacterMiniature */
+        CharacterMiniature: {
+            /** Asset Id */
+            asset_id?: string | null;
+            /**
+             * Facing Deg
+             * @default 0
+             */
+            facing_deg: number;
+            /**
+             * Finish
+             * @default paint
+             * @enum {string}
+             */
+            finish: "paint" | "brass" | "basalt" | "ivory";
+            /** Preset Id */
+            preset_id?: ("paladin" | "fighter" | "barbarian" | "rogue" | "ranger" | "monk" | "cleric" | "druid" | "bard" | "wizard" | "sorcerer" | "warlock" | "artificer" | "keeper" | "guard" | "civilian" | "goblin" | "orc" | "ogre" | "skeleton" | "zombie" | "ghost" | "wolf" | "spider" | "cultist" | "mimic" | "gelatinous_cube" | "owlbear" | "rat" | "bat") | null;
+            /**
+             * Scale
+             * @default 1
+             */
+            scale: number;
+            /**
+             * Source
+             * @default auto
+             * @enum {string}
+             */
+            source: "auto" | "preset" | "upload" | "standee";
         };
         /**
          * CharacterOptionsResponse
@@ -5022,6 +5129,7 @@ export interface components {
             maneuver_choices?: string[] | null;
             /** Metamagic Choices */
             metamagic_choices?: string[] | null;
+            miniature?: components["schemas"]["CharacterMiniature"];
             /** Module Id */
             module_id: string;
             /** Multiclass Info */
@@ -5469,6 +5577,7 @@ export interface components {
             is_player: boolean;
             /** Life State */
             life_state?: string | null;
+            miniature?: components["schemas"]["CharacterMiniature"] | null;
             /** Name */
             name: string;
             /** Spell Casting Block Reason */
@@ -7050,6 +7159,22 @@ export interface components {
             subject_id: string;
             /** Value */
             value?: string | number | boolean | null;
+        };
+        /** MiniatureAssetResult */
+        MiniatureAssetResult: {
+            /** Asset Id */
+            asset_id: string;
+            /** Byte Size */
+            byte_size: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Label */
+            label: string;
+            /** Triangle Count */
+            triangle_count: number;
         };
         /**
          * ModuleDetail
@@ -10116,6 +10241,126 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["GeneratePartyResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    library_characters_miniatures_library_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MiniatureAssetResult"][];
+                };
+            };
+        };
+    };
+    upload_characters_miniatures_upload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_characters_miniatures_upload_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MiniatureAssetResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_characters_miniatures__asset_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "model/gltf-binary": string;
+                };
+            };
+            /** @description The caller still has access to the cached model. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_characters_miniatures__asset_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

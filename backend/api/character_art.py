@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, Response
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import flag_modified
 from starlette.concurrency import run_in_threadpool
 
 from api.deps import get_user_id, assert_character_write_access, assert_session_access, broadcast_to_session
@@ -89,15 +90,19 @@ async def update_appearance(character_id: str, req: AppearanceUpdate, db: AsyncS
         await assert_character_write_access(character, user_id, db)
         value = req.model_dump(exclude={'expected_appearance_revision'})
         current = appearance_fields(character)
-        if 'appearance_description' not in req.model_fields_set:
-            value['appearance_description'] = current['appearance_description']
+        for optional in ('appearance_description', 'miniature'):
+            if optional not in req.model_fields_set:
+                value[optional] = current[optional]
         if all(current[key] == item for key, item in value.items()):
             return {'id': character.id, **appearance_fields(character)}
         if req.expected_appearance_revision != current['appearance_revision']:
             raise HTTPException(409, '角色外观已在另一处修改，请重新加载后再保存')
         await validate_appearance(req, db, user_id, character=character)
         for key, item in value.items():
-            setattr(character, key, item)
+            if item != current[key]:
+                setattr(character, key, item)
+                if key in ('portrait', 'miniature'):
+                    flag_modified(character, key)
         character.appearance_revision = current['appearance_revision'] + 1
         session = await db.get(Session, session_id) if session_id else None
         if session:
