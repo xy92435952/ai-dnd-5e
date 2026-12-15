@@ -146,8 +146,8 @@
 | `P2-M2` | `P2-M2` 探索空间迷雾与怀表 | 服务端严格掩码「战争迷雾羊皮纸地城图」（中文化 + 图钉 + 一键移动）+「黄铜危机怀表」 | Codex (`dnd`) | Antigravity | **Done (`379479bf`, Audited & Merged)** |
 | `P2-M3` | `P2-M3` 多人同屏骰盘与协助 | 原版 3D 骰盘多人同屏仪式 + 桌边快捷喝彩反应 + 5e 队友抢先「协助检定（Help 给优势）」 | Codex (`dnd`) | Antigravity | **Done (`55e4c300`, Audited & Merged)** |
 | `P3-M1` | `P3-M1` 3D 预制棋子批量实装 | 全 13 职业 + 高频 NPC/怪物 30 尊分关节 3D 微缩雕像预设库 + 战斗沙盘无缝混排/立牌回退切换 | Codex (`dnd`) | Antigravity | **Done (`bff42162`, Audited & Merged)** |
-| `P3-M2` | `P3-M2` 自定义 `.GLB` 上传与联机同步 | `MiniatureAsset` 后端二进制 GLB 2.0 严校验与存储 + 建卡/角色卡 3D 转盘涂装持久化 + 多人同桌共享 | Codex (`dnd`) | Antigravity | **Dispatched** |
-| `P3-M3` | `P3-M3` 零配置场景框景与统一收尾 | 按环境标签自动生成沙盘边缘框景（上传模组零负担）+ 原型与正式引擎去重收拢 + 全栈验收合流 `main` | Codex (`dnd`) | Antigravity | **Planned** |
+| `P3-M2` | `P3-M2` 自定义 `.GLB` 上传与联机同步 | `MiniatureAsset` 后端二进制 GLB 2.0 严校验与存储 + 建卡/角色卡 3D 转盘涂装持久化 + 多人同桌共享 | Codex (`dnd`) | Antigravity | **Done (`89ef4a2f`, Audited & Merged)** |
+| `P3-M3` | `P3-M3` 零配置场景框景与统一收尾 | 按环境标签自动生成沙盘边缘框景（上传模组零负担）+ 原型与正式引擎去重收拢 + 全栈验收合流 `main` | Codex (`dnd`) | Antigravity | **Dispatched** |
 
 ---
 
